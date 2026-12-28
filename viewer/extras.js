@@ -1,0 +1,594 @@
+/* Live2D Studio Pro Extras:
+ * - Wardrobe (3 full-body outfits + articulated arms), Accessories, Hair Dye
+ * - Real-time Webcam AI Face + Upper-Body Pose Tracking (MediaPipe FaceLandmarker + PoseLandmarker + One-Euro Filter + Offline Fallback)
+ * - Live Skeleton PiP Overlay, Mic Lip-Sync, Head-Pat Interaction, Idle-Skipping 2D Particle FX, Snapshot Export. */
+(function () {
+  'use strict';
+  const api = window.live2d;
+  if (!api) return;
+  const $ = (s) => document.querySelector(s);
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const tStr = (k) => {
+    const lang = api.state.lang || 'zh';
+    const d = (window.__I18N__ && window.__I18N__[lang]) || {};
+    return d[k] || k;
+  };
+
+  // ---------------------------------------------------------------- One-Euro Adaptive Filter (VTube Studio standard!)
+  function makeOneEuro(minCutoff = 1.4, beta = 0.08, dCutoff = 1.0) {
+    let xPrev = null, dxPrev = 0;
+    const alpha = (cutoff, dt) => { const tau = 1 / (2 * Math.PI * cutoff); return 1 / (1 + tau / Math.max(dt, 1e-4)); };
+    return {
+      reset() { xPrev = null; dxPrev = 0; },
+      filter(x, dt) {
+        if (xPrev === null) { xPrev = x; dxPrev = 0; return x; }
+        const dx = (x - xPrev) / Math.max(dt, 1e-4);
+        const edx = dxPrev + alpha(dCutoff, dt) * (dx - dxPrev);
+        dxPrev = edx;
+        const cutoff = minCutoff + beta * Math.abs(edx);
+        const out = xPrev + alpha(cutoff, dt) * (x - xPrev);
+        xPrev = out;
+        return out;
+      },
+    };
+  }
+
+  // ---------------------------------------------------------------- Toast
+  let toastTimer = null;
+  function showToast(msg, ms = 2200) {
+    const el = $('#toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+
+  // ---------------------------------------------------------------- 2D Particle FX + Head-Pat (zero-cost when idle!)
+  const fxCanvas = $('#fx');
+  const fxCtx = fxCanvas ? fxCanvas.getContext('2d') : null;
+  let fxEnabled = true, fxDirty = false;
+  const particles = [];
+
+  function resizeFx() {
+    if (!fxCanvas) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    fxCanvas.width = Math.round(window.innerWidth * dpr);
+    fxCanvas.height = Math.round(window.innerHeight * dpr);
+    fxCanvas.style.width = window.innerWidth + 'px';
+    fxCanvas.style.height = window.innerHeight + 'px';
+    if (fxCtx) fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resizeFx();
+  window.addEventListener('resize', resizeFx);
+
+  function spawnParticle(kind, x, y) {
+    if (!fxEnabled || particles.length > 42) return;
+    particles.push({
+      kind,
+      x: x + (Math.random() - 0.5) * 44,
+      y: y + (Math.random() - 0.5) * 24,
+      vx: (Math.random() - 0.5) * 28,
+      vy: -(24 + Math.random() * 36),
+      size: 13 + Math.random() * 10,
+      rot: (Math.random() - 0.5) * 0.6,
+      vrot: (Math.random() - 0.5) * 1.4,
+      life: 0,
+      maxLife: 1.1 + Math.random() * 0.7,
+    });
+    fxDirty = true;
+  }
+
+  function burstHead(kind, count = 6) {
+    const hb = api.headBox();
+    const cx = hb.x + hb.w * 0.5, cy = hb.y + hb.h * 0.25;
+    for (let i = 0; i < count; i++) spawnParticle(kind, cx + (Math.random() - 0.5) * hb.w * 0.5, cy);
+  }
+
+  // Head-pat gesture detection
+  let patLastX = null, patDir = 0, patCount = 0, patDecay = 0, patCooldown = 0;
+  window.addEventListener('pointermove', (e) => {
+    if (!api.ready || api.state.explode > 0.1) return;
+    const hb = api.headBox();
+    const inCrown = e.clientX >= hb.x + hb.w * 0.15 && e.clientX <= hb.x + hb.w * 0.85 &&
+                    e.clientY >= hb.y - 10 && e.clientY <= hb.y + hb.h * 0.36;
+    if (!inCrown) { patLastX = null; return; }
+    if (patLastX !== null) {
+      const dx = e.clientX - patLastX;
+      if (Math.abs(dx) > 10) {
+        const d = dx > 0 ? 1 : -1;
+        if (patDir && d !== patDir) {
+          patCount++;
+          patDecay = 0.85;
+          if (patCount >= 2 && patCooldown <= 0) {
+            patCount = 0;
+            patCooldown = 1.6;
+            api.react('smile', 1.6);
+            api.hop(0.24);
+            burstHead('heart', 7);
+          }
+        }
+        patDir = d;
+        patLastX = e.clientX;
+      }
+    } else {
+      patLastX = e.clientX;
+    }
+  });
+
+  let fxLast = performance.now(), ambientT = 0;
+  function fxFrame(now) {
+    const dt = Math.min(0.05, (now - fxLast) / 1000);
+    fxLast = now;
+    if (patDecay > 0) { patDecay -= dt; if (patDecay <= 0) patCount = 0; }
+    if (patCooldown > 0) patCooldown -= dt;
+
+    if (fxCtx) {
+      if (fxEnabled && api.ready && api.state.explode < 0.1) {
+        ambientT += dt;
+        const ex = api.state.reactExpr || api.state.expr;
+        if (ambientT > 0.55) {
+          ambientT = 0;
+          const hb = api.headBox();
+          if (ex === 'smile') spawnParticle('sparkle', hb.x + hb.w * (0.2 + Math.random() * 0.6), hb.y + hb.h * 0.25);
+          else if (ex === 'shy') spawnParticle('heart', hb.x + hb.w * (0.25 + Math.random() * 0.5), hb.y + hb.h * 0.3);
+          else if (ex === 'angry' || ex === 'tsun') spawnParticle('anger', hb.x + hb.w * 0.72, hb.y + hb.h * 0.22);
+          else if (ex === 'sleepy') spawnParticle('zzz', hb.x + hb.w * 0.68, hb.y + hb.h * 0.2);
+        }
+      }
+      if (particles.length > 0 || fxDirty) {
+        fxCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life += dt;
+          if (p.life >= p.maxLife) { particles.splice(i, 1); continue; }
+          p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vrot * dt;
+          const u = p.life / p.maxLife;
+          const alpha = u < 0.2 ? u / 0.2 : 1 - (u - 0.2) / 0.8;
+          const scale = 0.75 + 0.35 * Math.sin(Math.min(1, u * 3) * Math.PI * 0.5);
+          fxCtx.save();
+          fxCtx.globalAlpha = clamp(alpha, 0, 1);
+          fxCtx.translate(p.x, p.y); fxCtx.rotate(p.rot); fxCtx.scale(scale, scale);
+          fxCtx.font = `700 ${Math.round(p.size)}px "Segoe UI Emoji","Apple Color Emoji",sans-serif`;
+          fxCtx.textAlign = 'center'; fxCtx.textBaseline = 'middle';
+          if (p.kind === 'heart') { fxCtx.fillStyle = '#ff7da4'; fxCtx.fillText('♥', 0, 0); }
+          else if (p.kind === 'sparkle') { fxCtx.fillStyle = '#ffe28a'; fxCtx.fillText('✦', 0, 0); }
+          else if (p.kind === 'anger') { fxCtx.fillStyle = '#ff5768'; fxCtx.fillText('💢', 0, 0); }
+          else if (p.kind === 'zzz') { fxCtx.fillStyle = '#a5c8ff'; fxCtx.fillText('Z', 0, 0); }
+          fxCtx.restore();
+        }
+        fxDirty = particles.length > 0;
+      }
+    }
+    requestAnimationFrame(fxFrame);
+  }
+  requestAnimationFrame(fxFrame);
+
+  // ---------------------------------------------------------------- Wardrobe / Acc / Hair UI
+  document.querySelectorAll('#outfits button').forEach((b) => {
+    b.addEventListener('click', () => {
+      api.setOutfit(b.dataset.outfit);
+      document.querySelectorAll('#outfits button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      api.hop(0.32);
+      burstHead('sparkle', 8);
+    });
+  });
+
+  document.querySelectorAll('#accs button').forEach((b) => {
+    b.addEventListener('click', () => {
+      const on = api.toggleAcc(b.dataset.acc);
+      b.setAttribute('aria-pressed', String(on));
+      api.hop(0.22);
+      if (on) burstHead('sparkle', 5);
+    });
+  });
+
+  document.querySelectorAll('#hairs button').forEach((b) => {
+    b.addEventListener('click', () => {
+      api.setHair(b.dataset.hair);
+      document.querySelectorAll('#hairs button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      burstHead('sparkle', 6);
+    });
+  });
+
+  const btnFx = $('#btn-fx');
+  if (btnFx) {
+    btnFx.addEventListener('click', () => {
+      fxEnabled = !fxEnabled;
+      btnFx.setAttribute('aria-pressed', String(fxEnabled));
+      if (!fxEnabled) { particles.length = 0; fxDirty = true; }
+    });
+  }
+
+  // ---------------------------------------------------------------- Snapshot Export
+  const btnSnap = $('#btn-snap');
+  if (btnSnap) {
+    btnSnap.addEventListener('click', () => {
+      const stage = $('#stage');
+      if (!stage) return;
+      const out = document.createElement('canvas');
+      out.width = stage.width; out.height = stage.height;
+      const ctx = out.getContext('2d');
+      const bg = api.state.bg;
+      if (bg === 'dark') {
+        const g = ctx.createRadialGradient(out.width * 0.5, out.height * 0.3, 0, out.width * 0.5, out.height * 0.5, out.width * 0.7);
+        g.addColorStop(0, '#3a2236'); g.addColorStop(0.45, '#241729'); g.addColorStop(1, '#150f1c');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, out.width, out.height);
+      } else if (bg === 'studio') {
+        ctx.fillStyle = '#f2eef7'; ctx.fillRect(0, 0, out.width, out.height);
+      } else if (bg === 'green') {
+        ctx.fillStyle = '#00b140'; ctx.fillRect(0, 0, out.width, out.height);
+      }
+      ctx.drawImage(stage, 0, 0);
+      if (fxCanvas && fxEnabled && particles.length > 0) ctx.drawImage(fxCanvas, 0, 0, out.width, out.height);
+      const a = document.createElement('a');
+      a.download = `星野澪-Live2D-${Date.now().toString().slice(-5)}.png`;
+      a.href = out.toDataURL('image/png');
+      a.click();
+      showToast(tStr('snap_saved'));
+    });
+  }
+
+  // ---------------------------------------------------------------- Mic Lip-Sync
+  let micStream = null, micCtx = null, micAnalyser = null, micData = null, micRaf = 0;
+  const btnMic = $('#btn-mic');
+  function stopMic() {
+    cancelAnimationFrame(micRaf);
+    if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
+    if (micCtx) { micCtx.close().catch(() => {}); micCtx = null; }
+    micAnalyser = null; api.micLevel = 0;
+    if (btnMic) btnMic.setAttribute('aria-pressed', 'false');
+  }
+  async function startMic() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      const isFile = location.protocol === 'file:';
+      showToast(isFile ? '直接双击 file:// 被浏览器禁止调用麦克风，请用 localhost 或 HTTPS 打开' : tStr('mic_denied'), 4200);
+      return;
+    }
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const src = micCtx.createMediaStreamSource(micStream);
+      micAnalyser = micCtx.createAnalyser(); micAnalyser.fftSize = 256;
+      src.connect(micAnalyser);
+      micData = new Uint8Array(micAnalyser.fftSize);
+      if (btnMic) btnMic.setAttribute('aria-pressed', 'true');
+      showToast(tStr('mic_on'));
+      const loop = () => {
+        if (!micAnalyser) return;
+        micAnalyser.getByteTimeDomainData(micData);
+        let sum = 0;
+        for (let i = 0; i < micData.length; i++) { const v = (micData[i] - 128) / 128; sum += v * v; }
+        const rms = Math.sqrt(sum / micData.length);
+        const level = clamp((rms - 0.018) * 7.5, 0, 1);
+        api.micLevel = api.micLevel * 0.55 + level * 0.45;
+        micRaf = requestAnimationFrame(loop);
+      };
+      loop();
+    } catch (err) {
+      stopMic(); showToast(tStr('mic_denied'));
+    }
+  }
+  if (btnMic) btnMic.addEventListener('click', () => { if (micStream) stopMic(); else startMic(); });
+
+  // ---------------------------------------------------------------- Webcam AI Face + Upper-Body Pose Tracking
+  const btnCam = $('#btn-cam');
+  const camBox = $('#cam-box');
+  const camVid = $('#cam-vid');
+  const camSkel = $('#cam-skel');
+  const skelCtx = camSkel ? camSkel.getContext('2d') : null;
+  const camStatus = $('#cam-status');
+  const camStopBtn = $('#cam-stop');
+
+  let camStream = null, camRaf = 0, faceLandmarker = null, poseLandmarker = null, aiLoading = false;
+  const offC = document.createElement('canvas'); offC.width = 64; offC.height = 48;
+  const offCtx = offC.getContext('2d', { willReadFrequently: true });
+  let prevGray = null, baseCx = 0.5, baseCy = 0.46, baseSamples = 0, lastTrackMs = performance.now();
+
+  // One-Euro filters for jitter-free, zero-stiffness head & arm tracking!
+  const F = {
+    ax: makeOneEuro(1.6, 0.14), ay: makeOneEuro(1.6, 0.14), az: makeOneEuro(1.4, 0.08),
+    bx: makeOneEuro(1.2, 0.08), bz: makeOneEuro(1.2, 0.08),
+    armL: makeOneEuro(2.2, 0.18), armR: makeOneEuro(2.2, 0.18),
+    elbowL: makeOneEuro(2.2, 0.18), elbowR: makeOneEuro(2.2, 0.18),
+    ebx: makeOneEuro(2.6, 0.16), eby: makeOneEuro(2.6, 0.16),
+    mOpen: makeOneEuro(3.2, 0.22), mForm: makeOneEuro(2.0, 0.10),
+  };
+
+  function stopCam() {
+    cancelAnimationFrame(camRaf);
+    if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+    if (camVid) camVid.srcObject = null;
+    if (camBox) camBox.hidden = true;
+    if (btnCam) btnCam.setAttribute('aria-pressed', 'false');
+    if (skelCtx) skelCtx.clearRect(0, 0, camSkel.width, camSkel.height);
+    api.camTrack.active = false;
+    api.camTrack.hasEyes = false;
+    api.camTrack.target = {};
+    prevGray = null; baseSamples = 0;
+    Object.values(F).forEach((f) => f.reset());
+  }
+
+  // Offline skin-centroid + arm-height tracker (works 100% offline, holds raised hands!)
+  function runOfflineTracker(dt) {
+    if (!camVid || camVid.readyState < 2) return;
+    offCtx.drawImage(camVid, 0, 0, 64, 48);
+    const img = offCtx.getImageData(0, 0, 64, 48).data;
+    let sx = 0, sy = 0, sw = 0, sxx = 0, syy = 0, sxy = 0, mouthMotion = 0;
+    let lSkinY = 0, lSkinCnt = 0, rSkinY = 0, rSkinCnt = 0;
+    const gray = new Uint8Array(64 * 48);
+
+    for (let y = 0; y < 48; y++) {
+      for (let x = 0; x < 64; x++) {
+        const i = y * 64 + x, p = i * 4;
+        const r = img[p], g = img[p + 1], b = img[p + 2];
+        const l = (0.299 * r + 0.587 * g + 0.114 * b) | 0;
+        gray[i] = l;
+        const isSkin = r > 75 && g > 38 && b > 20 && r > g && r > b && (r - Math.min(g, b)) > 12 && Math.abs(r - g) > 8;
+        if (isSkin) {
+          if (x >= 18 && x <= 46) {
+            const w = 1.0 - 0.35 * Math.hypot((x / 64) - 0.5, (y / 48) - 0.48);
+            sx += x * w; sy += y * w; sw += w;
+            sxx += x * x * w; syy += y * y * w; sxy += x * y * w;
+          } else if (x > 46 && y > 4 && y < 44) {
+            // Mirrored camera right edge -> screen-left arm (armL)
+            lSkinY += 1 - y / 48; lSkinCnt++;
+          } else if (x < 18 && y > 4 && y < 44) {
+            // Mirrored camera left edge -> screen-right arm (armR)
+            rSkinY += 1 - y / 48; rSkinCnt++;
+          }
+        }
+        if (prevGray && y > 24 && y < 42 && x > 22 && x < 42) mouthMotion += Math.abs(l - prevGray[i]);
+      }
+    }
+    prevGray = gray;
+    const t = api.camTrack.target;
+    if (sw > 40) {
+      const cx = (sx / sw) / 64, cy = (sy / sw) / 48;
+      if (baseSamples < 14) {
+        baseCx = (baseCx * baseSamples + cx) / (baseSamples + 1);
+        baseCy = (baseCy * baseSamples + cy) / (baseSamples + 1);
+        baseSamples++;
+      } else {
+        baseCx += (cx - baseCx) * 0.004;
+        baseCy += (cy - baseCy) * 0.004;
+      }
+      const dx = clamp(-(cx - baseCx) * 5.2, -1, 1);
+      const dy = clamp(-(cy - baseCy) * 5.0, -1, 1);
+      const mx = sx / sw, my = sy / sw;
+      const mu20 = sxx / sw - mx * mx, mu02 = syy / sw - my * my, mu11 = sxy / sw - mx * my;
+      const tilt = clamp((0.5 * Math.atan2(2 * mu11, mu02 - mu20)) * (180 / Math.PI) * 0.6, -15, 15);
+      t.ax = F.ax.filter(dx * 0.92, dt);
+      t.ay = F.ay.filter(dy * 0.88, dt);
+      t.az = F.az.filter(-tilt, dt);
+      t.bx = F.bx.filter(dx * 0.5, dt);
+      t.bz = F.bz.filter(dx * 0.28, dt);
+      t.ebx = F.ebx.filter(clamp(dx * 0.92, -1, 1), dt);
+      t.eby = F.eby.filter(clamp(dy * 0.88, -1, 1), dt);
+      t.mOpen = F.mOpen.filter(clamp((mouthMotion / (20 * 18) - 6) / 18, 0, 0.8), dt);
+      api.camTrack.hasEyes = false;
+    }
+    // Skin-blob height in left/right outer thirds holds arm up steadily when raised!
+    const rawArmL = lSkinCnt > 14 ? clamp((lSkinY / lSkinCnt) * 1.45 - 0.15, 0, 1.1) : 0;
+    const rawArmR = rSkinCnt > 14 ? clamp((rSkinY / rSkinCnt) * 1.45 - 0.15, 0, 1.1) : 0;
+    t.armL = F.armL.filter(rawArmL, dt);
+    t.armR = F.armR.filter(rawArmR, dt);
+    t.elbowL = F.elbowL.filter(rawArmL * 0.45, dt);
+    t.elbowR = F.elbowR.filter(rawArmR * 0.45, dt);
+  }
+
+  function applyMediaPipe(faceRes, poseRes, dt) {
+    const t = api.camTrack.target;
+    if (skelCtx) skelCtx.clearRect(0, 0, camSkel.width, camSkel.height);
+    const sw = camSkel ? camSkel.width : 160, sh = camSkel ? camSkel.height : 120;
+
+    // 1. Face landmarks & 52 blendshapes (One-Euro filtered for silky smooth head!)
+    if (faceRes && faceRes.faceLandmarks && faceRes.faceLandmarks.length) {
+      const lm = faceRes.faceLandmarks[0];
+      const bs = {};
+      if (faceRes.faceBlendshapes && faceRes.faceBlendshapes[0]) {
+        for (const c of faceRes.faceBlendshapes[0].categories) bs[c.categoryName] = c.score;
+      }
+      if (faceRes.facialTransformationMatrixes && faceRes.facialTransformationMatrixes[0]) {
+        const m = faceRes.facialTransformationMatrixes[0].data;
+        const yaw = Math.atan2(-m[8], Math.hypot(m[9], m[10]));
+        const pitch = Math.asin(clamp(m[9], -1, 1));
+        const roll = Math.atan2(m[1], m[5]);
+        t.ax = F.ax.filter(clamp(-yaw * 2.45, -1, 1), dt);
+        t.ay = F.ay.filter(clamp(pitch * 2.55, -1, 1), dt);
+        t.az = F.az.filter(clamp(-roll * (180 / Math.PI) * 1.12, -18, 18), dt);
+      } else {
+        const nose = lm[1], lEye = lm[33], rEye = lm[263];
+        const midX = (lEye.x + rEye.x) * 0.5, midY = (lEye.y + rEye.y) * 0.5;
+        t.ax = F.ax.filter(clamp(-(nose.x - midX) * 14, -1, 1), dt);
+        t.ay = F.ay.filter(clamp(-(nose.y - midY - 0.06) * 12, -1, 1), dt);
+        t.az = F.az.filter(clamp(-Math.atan2(rEye.y - lEye.y, rEye.x - lEye.x) * (180 / Math.PI) * 1.1, -18, 18), dt);
+      }
+      const nose = lm[1];
+      if (!poseRes || !poseRes.landmarks || !poseRes.landmarks.length) {
+        t.bx = F.bx.filter(clamp(-(nose.x - 0.5) * 2.4, -1, 1), dt);
+        t.bz = F.bz.filter(t.bx * 0.5, dt);
+      }
+      // Mirrored independent blink
+      const blinkL = bs.eyeBlinkRight || 0, blinkR = bs.eyeBlinkLeft || 0;
+      const wideL = bs.eyeWideRight || 0, wideR = bs.eyeWideLeft || 0;
+      t.eyeL = clamp(1 - blinkL * 1.48 + wideL * 0.25, 0, 1.2);
+      t.eyeR = clamp(1 - blinkR * 1.48 + wideR * 0.25, 0, 1.2);
+      api.camTrack.hasEyes = true;
+
+      t.ebx = F.ebx.filter(clamp(((bs.eyeLookOutLeft || 0) - (bs.eyeLookInLeft || 0)) * 1.45, -1, 1), dt);
+      t.eby = F.eby.filter(clamp(((bs.eyeLookUpLeft || 0) - (bs.eyeLookDownLeft || 0)) * 1.45, -1, 1), dt);
+      t.mOpen = F.mOpen.filter(clamp((bs.jawOpen || 0) * 1.7, 0, 1), dt);
+      const smile = ((bs.mouthSmileLeft || 0) + (bs.mouthSmileRight || 0)) * 0.5;
+      const frown = ((bs.mouthFrownLeft || 0) + (bs.mouthFrownRight || 0)) * 0.5;
+      t.mForm = F.mForm.filter(clamp(0.15 + smile * 1.3 - frown * 1.2, -1, 1), dt);
+      const bUp = (bs.browInnerUp || 0) * 1.35;
+      const bDown = ((bs.browDownLeft || 0) + (bs.browDownRight || 0)) * 0.65;
+      t.browY = clamp(bUp - bDown, -1, 1);
+      t.browA = clamp(bDown * 1.2, -1, 1);
+
+      // Draw crisp face tracking dots on mirrored PiP overlay
+      if (skelCtx) {
+        skelCtx.fillStyle = '#ff7d9d';
+        for (const idx of [1, 33, 263, 61, 291]) {
+          const pt = lm[idx];
+          if (!pt) continue;
+          skelCtx.beginPath();
+          skelCtx.arc((1 - pt.x) * sw, pt.y * sh, 2.2, 0, Math.PI * 2);
+          skelCtx.fill();
+        }
+      }
+    }
+
+    // 2. Real MediaPipe PoseLandmarker upper-body + arm/hand tracking!
+    if (poseRes && poseRes.landmarks && poseRes.landmarks.length) {
+      const p = poseRes.landmarks[0];
+      const shL = p[11], shR = p[12], elL = p[13], elR = p[14], wrL = p[15], wrR = p[16];
+      if (shL && shR) {
+        const shMidX = (shL.x + shR.x) * 0.5;
+        t.bx = F.bx.filter(clamp(-(shMidX - 0.5) * 2.6, -1, 1), dt);
+        t.bz = F.bz.filter(clamp((shL.z - shR.z) * 2.2, -1, 1), dt);
+      }
+      // Compute mirrored arm elevation angle: user's right arm (12->14->16) drives screen-left arm (armL);
+      // user's left arm (11->13->15) drives screen-right arm (armR)!
+      const armAngles = (sh, el, wr, sideSign) => {
+        if (!sh || !el || (el.visibility !== undefined && el.visibility < 0.35)) return [0, 0];
+        // Upper arm vector from shoulder to elbow (x mirrored: -dx for mirrored screen!)
+        const ux = -(el.x - sh.x) * sideSign, uy = el.y - sh.y;
+        // Angle lifted outward from straight down (0, 1): 0 = hanging down, +PI/2 = horizontal, +PI = overhead!
+        const lift = Math.atan2(ux, Math.max(0.02, uy));
+        const armNorm = clamp((lift - 0.14) / 1.15, -0.25, 1.18);
+        let elbowNorm = 0;
+        if (wr && (wr.visibility === undefined || wr.visibility > 0.3)) {
+          const fx = -(wr.x - el.x) * sideSign, fy = wr.y - el.y;
+          const uAng = Math.atan2(ux, uy), fAng = Math.atan2(fx, fy);
+          let diff = fAng - uAng;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          elbowNorm = clamp(diff / 1.35, -0.8, 1.0);
+        }
+        return [armNorm, elbowNorm];
+      };
+      const [aL, eL] = armAngles(shR, elR, wrR, -1); // screen-left arm (user's right)
+      const [aR, eR] = armAngles(shL, elL, wrL, 1);  // screen-right arm (user's left)
+      t.armL = F.armL.filter(aL, dt);
+      t.armR = F.armR.filter(aR, dt);
+      t.elbowL = F.elbowL.filter(eL, dt);
+      t.elbowR = F.elbowR.filter(eR, dt);
+
+      // Draw glowing cyan shoulder-elbow-wrist skeleton on PiP overlay!
+      if (skelCtx) {
+        skelCtx.strokeStyle = '#68f0ff';
+        skelCtx.lineWidth = 2;
+        const line = (a, b) => {
+          if (!a || !b || (a.visibility !== undefined && a.visibility < 0.3) || (b.visibility !== undefined && b.visibility < 0.3)) return;
+          skelCtx.beginPath();
+          skelCtx.moveTo((1 - a.x) * sw, a.y * sh);
+          skelCtx.lineTo((1 - b.x) * sw, b.y * sh);
+          skelCtx.stroke();
+        };
+        line(shL, shR); line(shL, elL); line(elL, wrL); line(shR, elR); line(elR, wrR);
+        skelCtx.fillStyle = '#a8fbff';
+        for (const pt of [shL, shR, elL, elR, wrL, wrR]) {
+          if (!pt || (pt.visibility !== undefined && pt.visibility < 0.3)) continue;
+          skelCtx.beginPath(); skelCtx.arc((1 - pt.x) * sw, pt.y * sh, 2.8, 0, Math.PI * 2); skelCtx.fill();
+        }
+      }
+    }
+  }
+
+  async function tryLoadMediaPipe() {
+    if ((faceLandmarker && poseLandmarker) || aiLoading) return;
+    aiLoading = true;
+    try {
+      const visionMod = await Promise.race([
+        import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs'),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000)),
+      ]);
+      const { FilesetResolver, FaceLandmarker, PoseLandmarker } = visionMod;
+      const fileset = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+      const [fl, pl] = await Promise.all([
+        FaceLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+            delegate: 'GPU',
+          },
+          runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true,
+        }),
+        PoseLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+            delegate: 'GPU',
+          },
+          runningMode: 'VIDEO', numPoses: 1,
+        }).catch(() => null),
+      ]);
+      faceLandmarker = fl;
+      poseLandmarker = pl;
+      if (camStream && camStatus) camStatus.textContent = tStr('cam_ai');
+    } catch (e) {
+      if (camStream && camStatus) camStatus.textContent = tStr('cam_offline');
+    } finally {
+      aiLoading = false;
+    }
+  }
+
+  async function startCam() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      const isFile = location.protocol === 'file:';
+      showToast(isFile ? '直接双击 file:// 被浏览器禁止调用摄像头，请用 localhost 或 HTTPS 打开' : tStr('cam_denied'), 4200);
+      return;
+    }
+    showToast(tStr('cam_loading'));
+    try {
+      camStream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: 'user' },
+        audio: false,
+      });
+      camVid.srcObject = camStream;
+      await camVid.play();
+      camBox.hidden = false;
+      if (btnCam) btnCam.setAttribute('aria-pressed', 'true');
+      camStatus.textContent = faceLandmarker ? tStr('cam_ai') : tStr('cam_offline');
+      api.camTrack.active = true;
+      lastTrackMs = performance.now();
+      tryLoadMediaPipe();
+
+      let lastTs = -1;
+      const loop = () => {
+        if (!camStream) return;
+        const now = performance.now();
+        const dt = Math.min(0.1, Math.max(0.008, (now - lastTrackMs) / 1000));
+        if (faceLandmarker && camVid.readyState >= 2 && camVid.currentTime !== lastTs) {
+          lastTs = camVid.currentTime;
+          lastTrackMs = now;
+          try {
+            const fRes = faceLandmarker.detectForVideo(camVid, now);
+            const pRes = poseLandmarker ? poseLandmarker.detectForVideo(camVid, now) : null;
+            applyMediaPipe(fRes, pRes, dt);
+          } catch (e) {
+            runOfflineTracker(dt);
+          }
+        } else if (!faceLandmarker) {
+          lastTrackMs = now;
+          runOfflineTracker(dt);
+        }
+        camRaf = requestAnimationFrame(loop);
+      };
+      loop();
+    } catch (err) {
+      stopCam();
+      const name = (err && err.name) || '';
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') showToast('未检测到可用摄像头设备', 3600);
+      else if (name === 'NotReadableError') showToast('摄像头正被其他软件占用', 3600);
+      else showToast(tStr('cam_denied') + (name ? ` (${name})` : ''), 3600);
+    }
+  }
+
+  if (btnCam) btnCam.addEventListener('click', () => { if (camStream) stopCam(); else startCam(); });
+  if (camStopBtn) camStopBtn.addEventListener('click', stopCam);
+
+  api.startCam = startCam;
+  api.stopCam = stopCam;
+  api.burst = burstHead;
+})();

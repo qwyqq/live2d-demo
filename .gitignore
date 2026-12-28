@@ -1,0 +1,6 @@
+node_modules/
+debug/
+layers/
+dist/
+gh-pages-deploy/
+*.log
