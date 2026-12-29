@@ -112,7 +112,7 @@
   .layer.off span { color: var(--ink-3); text-decoration: line-through; }
 
   #labels .lbl { position: fixed; left: 0; top: 0; font-size: 12px; padding: 3px 9px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line-2); color: var(--ink); white-space: nowrap; pointer-events: none; }
-  #mtoggle { display: none; }
+  #mobile-controls { display: none; }
   #fallback { position: fixed; inset: 0; display: grid; place-items: center; font-size: 15px; }
   [hidden] { display: none !important; }
   /* green screen: only the character remains; panels come back on hover (for OBS keying) */
@@ -124,24 +124,54 @@
   /* ---------- phones / narrow windows */
   @media (max-width: 1600px) { #toolbar { gap: 5px; } #toolbar button { padding: 6px 10px; font-size: 11.5px; } }
   @media (max-width: 960px) {
-    :root { --lw: 0px; --rw: 0px; }
-    #left { left: 10px; right: 10px; top: auto; bottom: 10px; width: auto; flex-direction: column; gap: 6px; overflow: visible; }
+    :root {
+      --lw: 0px; --rw: 0px;
+      --edge: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
+      --top: max(10px, env(safe-area-inset-top));
+      --bottom: max(10px, env(safe-area-inset-bottom));
+    }
+    #left { left: var(--edge); right: var(--edge); top: auto; bottom: calc(var(--bottom) + 60px); width: auto; flex-direction: column; gap: 6px; overflow: visible; }
     #brand, #hint, #credit, #card #char-intro { display: none; }
-    #card { position: fixed; top: 10px; left: 10px; right: 10px; padding: 6px 6px 6px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    #card { position: fixed; top: var(--top); left: var(--edge); right: var(--edge); padding: 6px 6px 6px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     #card #char-name { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #langs { margin: 0; flex: none; }
     #langs button { padding: 6px 9px; flex: none; }
-    .group { padding: 6px; }
+    .group { display: none; padding: 9px; max-height: 50vh; overflow-y: auto; }
+    .group.open { display: block; }
+    .swatches { justify-content: space-around; padding: 5px; }
+    .swatches button { width: 32px; height: 32px; }
+    .pill-grid button { min-height: 36px; }
+    #vowels { margin-top: 0; }
     .group h2 { display: none; }
     .list { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
     .list::-webkit-scrollbar { display: none; }
     .list button { white-space: nowrap; padding: 8px 12px; flex: none; }
-    #toolbar { top: 58px; left: 10px; right: 10px; justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    #toolbar { top: calc(var(--top) + 51px); left: var(--edge); right: var(--edge); pointer-events: auto; justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
     #toolbar::-webkit-scrollbar { display: none; }
     #toolbar button { padding: 7px 11px; font-size: 12px; }
-    #right { left: 10px; right: 10px; width: auto; top: 30vh; bottom: 128px; transform: translateY(12px); opacity: 0; pointer-events: none; transition: .2s; }
-    #right.open { transform: none; opacity: 1; pointer-events: auto; }
-    #mtoggle { display: block; position: fixed; right: 10px; bottom: 136px; z-index: 2; padding: 9px 14px; font-size: 12.5px; border-radius: 999px; border: 1px solid rgba(255,125,157,.6); background: var(--panel); color: var(--accent-2); cursor: pointer; }
+    #right { display: none; left: var(--edge); right: var(--edge); width: auto; top: max(30vh, calc(var(--top) + 92px)); bottom: calc(var(--bottom) + 60px); z-index: 3; }
+    #right.open { display: flex; }
+    #mobile-controls {
+      position: fixed; left: var(--edge); right: var(--edge); bottom: var(--bottom); z-index: 4;
+      display: grid; grid-template-columns: repeat(5, 1fr); padding: 4px; gap: 3px;
+    }
+    #mobile-controls button { min-height: 44px; padding: 0; border: 0; border-radius: 10px; cursor: pointer; font: inherit; font-size: 12px; color: var(--ink-2); background: transparent; }
+    #mobile-controls button[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 650; }
+    #toast, #cam-box { bottom: calc(var(--bottom) + 62px); }
+    #cam-box { left: var(--edge); width: 138px; z-index: 2; }
+    #left:has(.group.open) ~ #cam-box { bottom: auto; top: calc(var(--top) + 90px); }
+    #left:has(.group.open) ~ #cam-box .cam-stage { display: none; }
+    #btn-closeup { order: -1; }
+    body[data-bg="green"] #left, body[data-bg="green"] #right.open { opacity: 1; }
+  }
+  @media (max-width: 960px) and (max-height: 500px) {
+    #card { left: auto; padding: 2px; }
+    #card #char-name { display: none; }
+    #langs button { padding: 6px; }
+    #toolbar { top: var(--top); right: calc(var(--edge) + 136px); }
+    #right { top: calc(var(--top) + 42px); }
+    #mobile-controls, #left, #right { max-width: 480px; margin-inline: auto; }
+    #left:has(.group.open) ~ #cam-box { top: calc(var(--top) + 40px); }
   }
   @media (prefers-reduced-motion: reduce) { #stage, #right { transition: none; } #brand .dot { animation: none; } }
 </style>
@@ -157,7 +187,7 @@
     <p id="char-name"></p><p id="char-intro"></p>
     <nav id="langs" aria-label="Language"><button data-lang="zh">中文</button><button data-lang="en">EN</button><button data-lang="ja">日本語</button></nav>
   </section>
-  <section class="group panel"><h2 data-i18n="sec_wardrobe"></h2>
+  <section id="wardrobe" class="group panel"><h2 data-i18n="sec_wardrobe"></h2>
     <div id="outfits" class="pill-grid">
       <button data-outfit="sailor" aria-pressed="true" data-i18n="outfit_sailor"></button>
       <button data-outfit="gothic" aria-pressed="false" data-i18n="outfit_gothic"></button>
@@ -177,7 +207,7 @@
       <button data-hair="crimson" aria-pressed="false" title="绯红魔女" style="background:linear-gradient(135deg,#8f1d38,#ff6d89)"></button>
     </div>
   </section>
-  <section class="group panel"><h2 data-i18n="sec_expr"></h2>
+  <section id="expressions" class="group panel"><h2 data-i18n="sec_expr"></h2>
     <div id="exprs" class="list">
       <button data-expr="normal" data-i18n="expr_normal"></button>
       <button data-expr="smile" data-i18n="expr_smile"></button>
@@ -189,7 +219,7 @@
       <button data-expr="sleepy" data-i18n="expr_sleepy"></button>
     </div>
   </section>
-  <section class="group panel"><h2 data-i18n="sec_motion"></h2>
+  <section id="actions" class="group panel"><h2 data-i18n="sec_motion"></h2>
     <div id="motions" class="list">
       <button data-motion="waveLeft" data-i18n="mo_waveLeft"></button>
       <button data-motion="wave" data-i18n="mo_wave"></button>
@@ -200,7 +230,7 @@
       <button data-motion="hop" data-i18n="mo_hop"></button>
     </div>
   </section>
-  <section class="group panel"><h2 data-i18n="vowels"></h2>
+  <section id="voice" class="group panel"><h2 data-i18n="vowels"></h2>
     <div class="list" id="vowels">
       <button data-vowel="" data-i18n="autoVoice" aria-pressed="true"></button>
       <button data-vowel="A">A</button><button data-vowel="I">I</button>
@@ -239,12 +269,19 @@
   <header><h2 data-i18n="params"></h2><button id="btn-preset" data-i18n="reset"></button></header>
   <div id="params"></div>
 </aside>
-<button id="mtoggle" data-i18n="params"></button>
+<nav id="mobile-controls" class="panel">
+  <button aria-controls="wardrobe" aria-expanded="false" data-i18n="navDress"></button>
+  <button aria-controls="expressions" aria-expanded="false" data-i18n="navExpr"></button>
+  <button aria-controls="actions" aria-expanded="false" data-i18n="navMotion"></button>
+  <button aria-controls="voice" aria-expanded="false" data-i18n="navVoice"></button>
+  <button aria-controls="right" aria-expanded="false" data-i18n="navParams"></button>
+</nav>
 
 <div id="fallback" hidden data-i18n="nogl"></div>
 
 <script>window.__I18N__ = {
   zh: {
+    navDress: '换装', navExpr: '表情', navMotion: '动作', navVoice: '口型', navParams: '参数',
     vowels: '口型预览', autoVoice: '自动',
     app_title: 'Live2D 风格绑定查看器', sec_wardrobe: '换装 · 配饰 · 发色', sec_expr: '表情', sec_motion: '动作', params: '参数控制', reset: '重置',
     outfit_sailor: '学院水手服', outfit_gothic: '暗夜哥特裙', outfit_cyber: '赛博机能风',
@@ -282,6 +319,7 @@
     },
   },
   en: {
+    navDress: 'Outfit', navExpr: 'Face', navMotion: 'Motion', navVoice: 'Voice', navParams: 'Tuning',
     vowels: 'Vowel preview', autoVoice: 'Auto',
     app_title: 'Live2D-Style Rig Viewer', sec_wardrobe: 'Wardrobe · Acc · Hair', sec_expr: 'Expressions', sec_motion: 'Motions', params: 'Parameters', reset: 'Reset',
     outfit_sailor: 'Sailor', outfit_gothic: 'Gothic', outfit_cyber: 'Cyber',
@@ -319,6 +357,7 @@
     },
   },
   ja: {
+    navDress: '着替え', navExpr: '表情', navMotion: '動き', navVoice: '口形', navParams: '設定',
     vowels: '口の形', autoVoice: '自動',
     app_title: 'Live2D 風リグビューア', sec_wardrobe: '着せ替え・アクセ・髪色', sec_expr: '表情', sec_motion: 'モーション', params: 'パラメータ制御', reset: 'リセット',
     outfit_sailor: 'セーラー服', outfit_gothic: 'ゴスロリ', outfit_cyber: 'サイバー風',
@@ -798,7 +837,7 @@
   }
 
   // ---------------------------------------------------------------- view + draw
-  let dpr = 1, vw = 1, vh = 1, base = 1, ox = 0, oy = 0, insetL = 0, insetR = 0, insetT = 0;
+  let dpr = 1, vw = 1, vh = 1, base = 1, ox = 0, oy = 0, insetL = 0, insetR = 0, insetT = 0, insetB = 0;
   const NARROW = 960;
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -811,21 +850,26 @@
       insetL = $('#left').getBoundingClientRect().right + 8;
       insetR = vw - $('#right').getBoundingClientRect().left + 8;
       insetT = 56;
-    } else { insetL = insetR = insetT = 0; }
+    } else {
+      insetL = insetR = 0;
+      insetT = $('#toolbar').getBoundingClientRect().bottom + 6;
+      insetB = vh - $('#mobile-controls').getBoundingClientRect().top + 6;
+    }
   }
   function computeView() {
     const ex = 1 - 0.56 * state.explode;
     const cu = state.closeupCur;
     const zoomEff = state.zoom * (1 + leanCur);
-    if (vw / vh < 0.8) {
-      // portrait phones: full-body or bust-up toggle
-      const zFull = Math.min(vw / W, (vh * 0.88) / H) * 1.02;
-      const zBust = (vw / W) * 1.65;
-      base = (zFull + (zBust - zFull) * cu) * zoomEff * ex;
+    if (vw <= NARROW) {
+      // Reserve the permanent controls. Opening a tray never moves the pose.
+      const available = Math.max(1, vh - insetT - insetB);
+      const full = Math.min(vw / W, available / (H - L.hairTop));
+      const bust = Math.min(1.65 * vw / W, 2.1 * full);
+      base = (full + (bust - full) * cu) * zoomEff * ex;
       ox = vw / 2 - hc.x * base + state.panX + drift[0].x;
-      const oyFull = vh * 0.94 - H * base;
-      const oyBust = vh * 0.34 - hc.y * base;
-      oy = oyFull + (oyBust - oyFull) * cu + state.panY + drift[1].x;
+      const fullY = available / 2 - (H + L.hairTop) * base / 2;
+      const bustY = available * 0.32 - hc.y * base;
+      oy = insetT + fullY + (bustY - fullY) * cu + state.panY + drift[1].x;
       return;
     }
     const aw = Math.max(200, vw - insetL - insetR), ah = vh - insetT;
@@ -1301,7 +1345,9 @@
         const out = document.createElement('output');
         const r = { k, setting, lo, hi, inp, out, row, active: false };
         inp.addEventListener('pointerdown', () => { r.active = true; });
-        window.addEventListener('pointerup', () => { r.active = false; });
+        inp.addEventListener('pointerup', () => { r.active = false; });
+        inp.addEventListener('pointercancel', () => { r.active = false; });
+        inp.addEventListener('lostpointercapture', () => { r.active = false; });
         inp.addEventListener('input', () => {
           const val = Number(inp.value);
           if (setting) S[k] = val;
@@ -1425,8 +1471,8 @@
         state.closeup = !state.closeup;
         state.zoom = 1; state.panX = 0; state.panY = 0;
         b.setAttribute('aria-pressed', String(state.closeup));
-        const d = I18N[state.lang] || I18N.en;
-        b.textContent = d[state.closeup ? 'tb_fullbody' : 'tb_closeup'];
+        b.dataset.i18n = state.closeup ? 'tb_fullbody' : 'tb_closeup';
+        b.textContent = t(b.dataset.i18n);
       }
       else if (a === 'follow') setMode(state.mode === 'follow' ? 'idle' : 'follow');
       else if (a === 'bg') setBg(BGS[(BGS.indexOf(state.bg) + 1) % BGS.length]);
@@ -1434,10 +1480,27 @@
       else toggle(a);
     }));
     $('#btn-preset').addEventListener('click', resetAll);
-    $('#mtoggle').addEventListener('click', () => $('#right').classList.toggle('open'));
+    const controls = document.querySelectorAll('#mobile-controls button');
+    function openTray(selected) {
+      for (const button of controls) {
+        const open = button === selected;
+        button.setAttribute('aria-expanded', String(open));
+        document.getElementById(button.getAttribute('aria-controls')).classList.toggle('open', open);
+      }
+    }
+    controls.forEach(button => button.addEventListener('click', () => {
+      openTray(button.getAttribute('aria-expanded') === 'true' ? null : button);
+    }));
+    matchMedia('(max-width: ' + NARROW + 'px)').addEventListener('change', () => openTray(null));
     window.addEventListener('resize', resize);
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT') return;
+      if (e.key === 'Escape') {
+        const selected = $('#mobile-controls [aria-expanded="true"]');
+        if (selected) { openTray(null); selected.focus(); }
+        return;
+      }
+      if (e.target.tagName === 'INPUT' || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === ' ' && e.target.closest('button')) return;
       if (e.key === 'w') toggle('wire'); if (e.key === 'e') toggle('layers');
       if (e.key === ' ') { e.preventDefault(); playMotion('hop'); }
     });

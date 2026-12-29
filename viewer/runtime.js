@@ -438,7 +438,7 @@
   }
 
   // ---------------------------------------------------------------- view + draw
-  let dpr = 1, vw = 1, vh = 1, base = 1, ox = 0, oy = 0, insetL = 0, insetR = 0, insetT = 0;
+  let dpr = 1, vw = 1, vh = 1, base = 1, ox = 0, oy = 0, insetL = 0, insetR = 0, insetT = 0, insetB = 0;
   const NARROW = 960;
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -451,21 +451,26 @@
       insetL = $('#left').getBoundingClientRect().right + 8;
       insetR = vw - $('#right').getBoundingClientRect().left + 8;
       insetT = 56;
-    } else { insetL = insetR = insetT = 0; }
+    } else {
+      insetL = insetR = 0;
+      insetT = $('#toolbar').getBoundingClientRect().bottom + 6;
+      insetB = vh - $('#mobile-controls').getBoundingClientRect().top + 6;
+    }
   }
   function computeView() {
     const ex = 1 - 0.56 * state.explode;
     const cu = state.closeupCur;
     const zoomEff = state.zoom * (1 + leanCur);
-    if (vw / vh < 0.8) {
-      // portrait phones: full-body or bust-up toggle
-      const zFull = Math.min(vw / W, (vh * 0.88) / H) * 1.02;
-      const zBust = (vw / W) * 1.65;
-      base = (zFull + (zBust - zFull) * cu) * zoomEff * ex;
+    if (vw <= NARROW) {
+      // Reserve the permanent controls. Opening a tray never moves the pose.
+      const available = Math.max(1, vh - insetT - insetB);
+      const full = Math.min(vw / W, available / (H - L.hairTop));
+      const bust = Math.min(1.65 * vw / W, 2.1 * full);
+      base = (full + (bust - full) * cu) * zoomEff * ex;
       ox = vw / 2 - hc.x * base + state.panX + drift[0].x;
-      const oyFull = vh * 0.94 - H * base;
-      const oyBust = vh * 0.34 - hc.y * base;
-      oy = oyFull + (oyBust - oyFull) * cu + state.panY + drift[1].x;
+      const fullY = available / 2 - (H + L.hairTop) * base / 2;
+      const bustY = available * 0.32 - hc.y * base;
+      oy = insetT + fullY + (bustY - fullY) * cu + state.panY + drift[1].x;
       return;
     }
     const aw = Math.max(200, vw - insetL - insetR), ah = vh - insetT;
@@ -941,7 +946,9 @@
         const out = document.createElement('output');
         const r = { k, setting, lo, hi, inp, out, row, active: false };
         inp.addEventListener('pointerdown', () => { r.active = true; });
-        window.addEventListener('pointerup', () => { r.active = false; });
+        inp.addEventListener('pointerup', () => { r.active = false; });
+        inp.addEventListener('pointercancel', () => { r.active = false; });
+        inp.addEventListener('lostpointercapture', () => { r.active = false; });
         inp.addEventListener('input', () => {
           const val = Number(inp.value);
           if (setting) S[k] = val;
@@ -1065,8 +1072,8 @@
         state.closeup = !state.closeup;
         state.zoom = 1; state.panX = 0; state.panY = 0;
         b.setAttribute('aria-pressed', String(state.closeup));
-        const d = I18N[state.lang] || I18N.en;
-        b.textContent = d[state.closeup ? 'tb_fullbody' : 'tb_closeup'];
+        b.dataset.i18n = state.closeup ? 'tb_fullbody' : 'tb_closeup';
+        b.textContent = t(b.dataset.i18n);
       }
       else if (a === 'follow') setMode(state.mode === 'follow' ? 'idle' : 'follow');
       else if (a === 'bg') setBg(BGS[(BGS.indexOf(state.bg) + 1) % BGS.length]);
@@ -1074,10 +1081,27 @@
       else toggle(a);
     }));
     $('#btn-preset').addEventListener('click', resetAll);
-    $('#mtoggle').addEventListener('click', () => $('#right').classList.toggle('open'));
+    const controls = document.querySelectorAll('#mobile-controls button');
+    function openTray(selected) {
+      for (const button of controls) {
+        const open = button === selected;
+        button.setAttribute('aria-expanded', String(open));
+        document.getElementById(button.getAttribute('aria-controls')).classList.toggle('open', open);
+      }
+    }
+    controls.forEach(button => button.addEventListener('click', () => {
+      openTray(button.getAttribute('aria-expanded') === 'true' ? null : button);
+    }));
+    matchMedia('(max-width: ' + NARROW + 'px)').addEventListener('change', () => openTray(null));
     window.addEventListener('resize', resize);
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT') return;
+      if (e.key === 'Escape') {
+        const selected = $('#mobile-controls [aria-expanded="true"]');
+        if (selected) { openTray(null); selected.focus(); }
+        return;
+      }
+      if (e.target.tagName === 'INPUT' || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === ' ' && e.target.closest('button')) return;
       if (e.key === 'w') toggle('wire'); if (e.key === 'e') toggle('layers');
       if (e.key === ' ') { e.preventDefault(); playMotion('hop'); }
     });

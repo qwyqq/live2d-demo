@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node tracking.test.cjs && node animation.test.cjs && node arms.test.cjs && node performance.test.cjs && node render.test.cjs",
+    "test": "node tracking.test.cjs && node animation.test.cjs && node arms.test.cjs && node performance.test.cjs && node render.test.cjs && node mobile.test.cjs",
     "build": "node build_live2d.mjs"
   },
   "keywords": [],
