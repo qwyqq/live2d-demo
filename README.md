@@ -10,14 +10,26 @@
 - `viewer/`：WebGL 运行时与界面源码（`template.html`、`runtime.js`、`extras.js`、`i18n.js`）
 - `raw/`：Nano Banana 生成的原画与分层素材
 
+## 手机操作
+
+在宽度不超过 960 像素的窗口中，点底栏的换装、表情、动作、口型或参数即可展开对应面板。再次点同一按钮或按 Esc 收起。顶部工具栏可以左右滑动。切换横竖屏时保留当前动作和造型。
+
 ## 本地 / 云端（Codespaces）修改并重新打包
+
+使用 Node.js 20.9 或更高版本。修改 `viewer/` 或素材后，重新打包并更新根目录的 GitHub Pages 入口。
+
 ```bash
-npm install
-node build_live2d.mjs
+npm ci
+npm run build
 cp dist/index.html index.html
+npm test
 ```
 
 ## 动画回归测试
-在项目目录运行 node tracking.test.cjs。浏览器测试需要本机 Chrome 和 playwright-core（npm install --no-save playwright-core），运行 node animation.test.cjs。
-运行 node performance.test.cjs 检查互动、待机、口型及帧率上限。口型预览中选择自动可恢复语音驱动。
-运行 node arms.test.cjs 检查左右挥手与肘部滑杆。双击参数行解除固定。
+
+`npm test` 会检查动捕、手势、换装、手臂动作、情绪、待机、口型、WebGL 上传量、手机布局和低帧率动画计时。浏览器测试直接加载根目录的 `index.html`，截图保存在 `debug/`。需要已安装的 Chrome 或 Chromium，可以通过环境变量 `CHROME_PATH` 指定可执行文件。动捕测试使用模拟输入，无需打开真实摄像头或麦克风。
+
+- `node render.test.cjs /path/to/original.html` 在同一浏览器内对比两个版本的待机、眨眼、网格和图层拆解画面，检查画面是否一致并输出逐帧缓冲区上传次数和字节数。适用于预期画面不变的渲染优化。
+- `npm run soak -- 20` 运行 20 分钟，循环切换横竖屏、服装、动作和待机状态，检查动画时钟、顶点数据、图层数量及 WebGL 错误。
+
+口型预览中选择自动可恢复语音驱动。双击参数行可解除固定。

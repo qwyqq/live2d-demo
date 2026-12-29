@@ -156,7 +156,7 @@
     if (document.hidden || now - fxLast < 1000 / api.state.fpsLimit - 1) {
       requestAnimationFrame(fxFrame); return;
     }
-    const dt = Math.min(0.05, (now - fxLast) / 1000);
+    const dt = Math.min(0.25, (now - fxLast) / 1000);
     fxLast = now;
     if (patDecay > 0) { patDecay -= dt; if (patDecay <= 0) patCount = 0; }
     if (patCooldown > 0) patCooldown -= dt;
@@ -677,19 +677,20 @@
         if (!camStream) return;
         const now = performance.now();
         const dt = Math.min(0.1, Math.max(0.008, (now - lastTrackMs) / 1000));
-        if (faceLandmarker && camVid.readyState >= 2 && camVid.currentTime !== lastTs) {
+        if (camVid.readyState >= 2 && camVid.currentTime !== lastTs) {
           lastTs = camVid.currentTime;
           lastTrackMs = now;
-          try {
-            const fRes = faceLandmarker.detectForVideo(camVid, now);
-            const pRes = poseLandmarker ? poseLandmarker.detectForVideo(camVid, now) : null;
-            applyMediaPipe(fRes, pRes, dt);
-          } catch (e) {
+          if (faceLandmarker) {
+            try {
+              const fRes = faceLandmarker.detectForVideo(camVid, now);
+              const pRes = poseLandmarker ? poseLandmarker.detectForVideo(camVid, now) : null;
+              applyMediaPipe(fRes, pRes, dt);
+            } catch (e) {
+              runOfflineTracker(dt);
+            }
+          } else {
             runOfflineTracker(dt);
           }
-        } else if (!faceLandmarker) {
-          lastTrackMs = now;
-          runOfflineTracker(dt);
         }
         releaseMissing(now);
         camRaf = requestAnimationFrame(loop);

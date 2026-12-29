@@ -950,6 +950,7 @@
         inp.addEventListener('pointercancel', () => { r.active = false; });
         inp.addEventListener('lostpointercapture', () => { r.active = false; });
         inp.addEventListener('input', () => {
+          r.lastValue = undefined;
           const val = Number(inp.value);
           if (setting) S[k] = val;
           else { state.pin[k] = val; row.classList.add('pinned'); if (state.mode === 'manual') state.manual[k] = val; }
@@ -974,14 +975,19 @@
     host.appendChild(g);
   }
   function paint(r, val) {
-    r.out.textContent = r.k === 'az' ? val.toFixed(1) : val.toFixed(2);
+    const text = r.k === 'az' ? val.toFixed(1) : val.toFixed(2);
+    if (r.out.textContent !== text) r.out.textContent = text;
     r.inp.style.setProperty('--f', `${((val - r.lo) / (r.hi - r.lo)) * 100}%`);
   }
   function syncPanel() {
     for (const r of rows) {
       if (r.active) continue;
       const val = r.setting ? S[r.k] : r.k === 'eyeL' || r.k === 'eyeR' ? P[r.k] * blinkF : P[r.k];
-      r.inp.value = val; paint(r, val);
+      if (r.lastValue === val && r.lastInput === r.inp.value) continue;
+      r.inp.value = val;
+      r.lastValue = val;
+      r.lastInput = r.inp.value;
+      paint(r, val);
     }
   }
 
@@ -1127,8 +1133,13 @@
     }
     const period = 1000 / state.fpsLimit;
     deadline = Math.max(now - period * 0.45, deadline || now) + period;
-    const dt = Math.min(0.05, elapsed); last = now;
-    if (!api.frozen) update(dt);
+    // Slow frames still advance the animation clock. Bound catch-up after a
+    // stall and keep every physics step inside the 50 ms integration limit.
+    const dt = clamp(elapsed, 0, 0.25); last = now;
+    if (!api.frozen) {
+      const steps = Math.ceil(dt / 0.05);
+      for (let i = 0; i < steps; i++) update(dt / steps);
+    }
     render();
     frames++; fpsT += elapsed; sliderT += dt;
     if (fpsT >= 0.5) { state.fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; $('#fps').textContent = state.fps + ' FPS'; }
