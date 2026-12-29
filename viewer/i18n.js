@@ -1,5 +1,6 @@
 window.__I18N__ = {
   zh: {
+    g_depth: '2.5D · 立体光影', mo_turn: '左右转身', s_depth: '立体强度', s_light: '光源左右',
     navDress: '换装', navExpr: '表情', navMotion: '动作', navVoice: '口型', navParams: '参数',
     vowels: '口型预览', autoVoice: '自动',
     app_title: 'Live2D 风格绑定查看器', sec_wardrobe: '换装 · 配饰 · 发色', sec_expr: '表情', sec_motion: '动作', params: '参数控制', reset: '重置',
@@ -38,6 +39,7 @@ window.__I18N__ = {
     },
   },
   en: {
+    g_depth: '2.5D · Lighting', mo_turn: 'Turn side to side', s_depth: 'Depth', s_light: 'Light direction',
     navDress: 'Outfit', navExpr: 'Face', navMotion: 'Motion', navVoice: 'Voice', navParams: 'Tuning',
     vowels: 'Vowel preview', autoVoice: 'Auto',
     app_title: 'Live2D-Style Rig Viewer', sec_wardrobe: 'Wardrobe · Acc · Hair', sec_expr: 'Expressions', sec_motion: 'Motions', params: 'Parameters', reset: 'Reset',
@@ -76,6 +78,7 @@ window.__I18N__ = {
     },
   },
   ja: {
+    g_depth: '2.5D · 陰影', mo_turn: '左右に振り向く', s_depth: '立体感', s_light: '光の方向',
     navDress: '着替え', navExpr: '表情', navMotion: '動き', navVoice: '口形', navParams: '設定',
     vowels: '口の形', autoVoice: '自動',
     app_title: 'Live2D 風リグビューア', sec_wardrobe: '着せ替え・アクセ・髪色', sec_expr: '表情', sec_motion: 'モーション', params: 'パラメータ制御', reset: 'リセット',

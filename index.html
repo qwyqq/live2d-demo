@@ -221,6 +221,7 @@
   </section>
   <section id="actions" class="group panel"><h2 data-i18n="sec_motion"></h2>
     <div id="motions" class="list">
+      <button data-motion="turn" data-i18n="mo_turn"></button>
       <button data-motion="waveLeft" data-i18n="mo_waveLeft"></button>
       <button data-motion="wave" data-i18n="mo_wave"></button>
       <button data-motion="nod" data-i18n="mo_nod"></button>
@@ -242,6 +243,7 @@
 </aside>
 
 <nav id="toolbar">
+  <button data-act="dimensional" id="btn-depth" aria-pressed="true">2.5D</button>
   <button data-act="follow" data-i18n="tb_follow"></button>
   <button data-act="cam" id="btn-cam" data-i18n="tb_cam"></button>
   <button data-act="mic" id="btn-mic" data-i18n="tb_mic"></button>
@@ -281,6 +283,7 @@
 
 <script>window.__I18N__ = {
   zh: {
+    g_depth: '2.5D · 立体光影', mo_turn: '左右转身', s_depth: '立体强度', s_light: '光源左右',
     navDress: '换装', navExpr: '表情', navMotion: '动作', navVoice: '口型', navParams: '参数',
     vowels: '口型预览', autoVoice: '自动',
     app_title: 'Live2D 风格绑定查看器', sec_wardrobe: '换装 · 配饰 · 发色', sec_expr: '表情', sec_motion: '动作', params: '参数控制', reset: '重置',
@@ -319,6 +322,7 @@
     },
   },
   en: {
+    g_depth: '2.5D · Lighting', mo_turn: 'Turn side to side', s_depth: 'Depth', s_light: 'Light direction',
     navDress: 'Outfit', navExpr: 'Face', navMotion: 'Motion', navVoice: 'Voice', navParams: 'Tuning',
     vowels: 'Vowel preview', autoVoice: 'Auto',
     app_title: 'Live2D-Style Rig Viewer', sec_wardrobe: 'Wardrobe · Acc · Hair', sec_expr: 'Expressions', sec_motion: 'Motions', params: 'Parameters', reset: 'Reset',
@@ -357,6 +361,7 @@
     },
   },
   ja: {
+    g_depth: '2.5D · 陰影', mo_turn: '左右に振り向く', s_depth: '立体感', s_light: '光の方向',
     navDress: '着替え', navExpr: '表情', navMotion: '動き', navVoice: '口形', navParams: '設定',
     vowels: '口の形', autoVoice: '自動',
     app_title: 'Live2D 風リグビューア', sec_wardrobe: '着せ替え・アクセ・髪色', sec_expr: '表情', sec_motion: 'モーション', params: 'パラメータ制御', reset: 'リセット',
@@ -416,7 +421,7 @@
   const KEYS = ['ax', 'ay', 'az', 'bx', 'bz', 'armL', 'armR', 'elbowL', 'elbowR', 'eyeL', 'eyeR', 'ebx', 'eby', 'browY', 'browA', 'mOpen', 'mForm', 'cheek'];
   const ZERO = { ax: 0, ay: 0, az: 0, bx: 0, bz: 0, armL: 0, armR: 0, elbowL: 0, elbowR: 0, eyeL: 1, eyeR: 1, ebx: 0, eby: 0, browY: 0, browA: 0, mOpen: 0, mForm: 0.15, cheek: 0 };
   // user settings (not eased): breathing amplitude, physics strength, hair sway, wind
-  const S0 = { breath: 1, physics: 1, hair: 1, wind: 0 };
+  const S0 = { breath: 1, physics: 1, hair: 1, wind: 0, depth: 1, light: -0.65 };
   const S = Object.assign({}, S0);
   const P = Object.assign({}, ZERO);      // current (smoothed)
   const TG = Object.assign({}, ZERO);     // target
@@ -432,7 +437,7 @@
     shy: { cheek: 1, eby: -0.6, ebx: 0.55, ay: -0.35, mForm: 0.35, az: 5 },
   };
   const state = {
-    mode: 'follow', talking: false, expr: 'normal', lang: 'en', bg: 'dark', wire: false, explode: 0, explodeTarget: 0,
+    dimensional: true, mode: 'follow', talking: false, expr: 'normal', lang: 'en', bg: 'dark', wire: false, explode: 0, explodeTarget: 0,
     closeup: false, closeupCur: 0,
     zoom: 1, panX: 0, panY: 0, pointer: null, reactUntil: 0, reactExpr: null, auto: { blink: true, breath: true, idle: true, physics: true },
     t: 0, fps: 0, manual: {}, pin: {}, motion: null, gust: 0,
@@ -482,6 +487,10 @@
   const neck = { dx: 0, dy: 0 };
   let breathV = 0;
 
+  // Keep the exploded rig flat for inspection. All offsets share this blend.
+  function relief() {
+    return state.dimensional ? S.depth * (1 - smooth(0, 0.35, state.explode)) : 0;
+  }
   function bodyXform(x, y, o) {
     const t = clamp((H - y) / Math.max(1, H - neckTop), 0, 1);
     const br = T.breath * S.breath;
@@ -491,6 +500,10 @@
     const dx = X - W / 2;
     // twist: one side of the torso widens while the other narrows
     X = W / 2 + dx * (1 + breathV * 0.0038 * t * br + P.bz * 0.044 * t * Math.sign(dx) * Math.min(1, Math.abs(dx) / (W * 0.12)));
+    const turn = (P.bz * 0.7 + P.ax * 0.3) * relief();
+    const perspective = turn * t * clamp(dx / (W * 0.28), -1, 1);
+    X -= dx * perspective * 0.065;
+    Y += perspective * H * 0.012;
     o[0] = X; o[1] = Y + hop.x * (L.fullBody ? 0.55 : 1);
   }
   function headXform(x, y, depth, o, hang = false) {
@@ -511,6 +524,12 @@
     let Y = hc.y + (y - hc.y) * (1 - pitch * pitch * 0.048)
       - (pitch + breathV * 0.03) * ry * (0.1 + 0.17 * depth) * bulge
       + ry * yaw * pitch * clamp(u, -1, 1) * 0.034;
+    // Project the face and the separate planes of hair around the same pivot.
+    // The far cheek compresses while the opposite cheek opens up.
+    const d = relief();
+    X += d * yaw * rx * (0.12 * depth + (0.09 + nose * 0.7) * bulge - 0.13 * Math.min(u*u, 1.35) * surface);
+    Y -= d * pitch * ry * (0.095 * depth + 0.04 * bulge);
+    Y -= d * yaw * clamp(u, -1, 1) * (y - hc.y) * 0.055 * surface;
     // hanging hair keeps pointing down: roll fades out with distance below the head pivot
     const g = hang ? 1 - 0.85 * clamp((y - (pv.y - ry * 0.6)) / (H * 0.22), 0, 1) : 1;
     const a = (P.az * Math.PI * g) / 180;
@@ -565,6 +584,8 @@
     precision mediump float;
     uniform sampler2D uTex; uniform sampler2D uMask; uniform float uUseMask; uniform float uAlpha;
     uniform float uBlush; uniform vec4 uCheek; uniform float uCheekR; uniform vec3 uTint; uniform float uTintAmt;
+    uniform vec4 uFace, uFringe, uLighting;
+    uniform float uMaterial;
     uniform vec4 uIris; uniform vec3 uLook; uniform vec3 uHairTint; uniform float uHairAmt;
     varying vec2 vUV; varying vec2 vMUV; varying vec2 vRest; varying float vA;
     void main(){
@@ -598,6 +619,41 @@
         c.rgb = mix(c.rgb, vec3(1.0, 0.42, 0.5) * c.a, clamp(b, 0.0, 1.0));
       }
       c.rgb = mix(c.rgb, uTint * c.a, uTintAmt);
+      // Shade in model space so the light follows the rig through zoom and pan.
+      if (uLighting.x > 0.0 && c.a > 0.001 && uMaterial > 0.0) {
+        vec2 q = (vRest - uFace.xy) / uFace.zw;
+        float key = uLighting.y;
+        float yaw = uLighting.z;
+        float pitch = uLighting.w;
+        bool cloth = uMaterial > 2.5;
+        vec2 n = cloth ? vec2(q.x * 0.43, -0.14) : q * vec2(0.88, 0.72);
+        n += vec2(yaw * 0.35, -pitch * 0.25);
+        float z = sqrt(max(0.03, 1.0 - dot(n,n)));
+        vec3 normal = normalize(vec3(n,z));
+        vec3 lamp = normalize(vec3(key, -0.52, 0.68));
+        float diffuse = dot(normal, lamp);
+        float shade = 1.0 - smoothstep(-0.35, 0.78, diffuse);
+        vec3 lit = c.rgb * (vec3(1.075,1.045,1.035) - vec3(0.30,0.29,0.18) * shade);
+        if (uMaterial < 1.5) {
+          // Project the actual fringe alpha onto the skin, with a soft penumbra.
+          if (uFringe.z > 0.0) {
+            vec2 offset = vec2(key * 9.0 - yaw * 5.0, -8.0 + pitch * 3.0);
+            vec2 uv = (vRest - uFringe.xy + offset) / uFringe.zw;
+            vec2 blur = vec2(1.6,1.2) / uFringe.zw;
+            float shadow = texture2D(uMask,uv).a * 0.5
+              + (texture2D(uMask,uv+blur).a + texture2D(uMask,uv-blur).a) * 0.25;
+            lit *= 1.0 - vec3(0.12,0.19,0.16) * shadow;
+          }
+        } else if (!cloth) {
+          // Cool grazing light follows the silhouette, including separate locks.
+          float edge = max(0.0, c.a - texture2D(uTex, vUV + vec2(-key, -0.45) * 0.013).a);
+          lit += vec3(0.22,0.38,0.60) * edge * (0.45 + 0.55 * shade);
+          float band = q.y + 0.65 - 0.21*q.x*q.x + pitch*0.19;
+          float sheen = (1.0 - smoothstep(0.0,0.19,abs(band))) * smoothstep(0.14,0.92,diffuse);
+          lit += vec3(0.16,0.14,0.20) * sheen * c.a;
+        }
+        c.rgb = mix(c.rgb, clamp(lit, vec3(0.0), vec3(c.a)), uLighting.x);
+      }
       gl_FragColor = c * uAlpha * vA;
     }`;
   const LVS = `attribute vec2 aPos; uniform vec4 uView; void main(){ gl_Position=vec4(aPos.x*uView.x+uView.z, aPos.y*uView.y+uView.w, 0.0, 1.0); }`;
@@ -608,7 +664,7 @@
     aRest: gl.getAttribLocation(prog, 'aRest'), aA: gl.getAttribLocation(prog, 'aA'),
   };
   const uni = {};
-  ['uView', 'uTex', 'uMask', 'uUseMask', 'uAlpha', 'uBlush', 'uCheek', 'uCheekR', 'uTint', 'uTintAmt', 'uHairTint', 'uHairAmt', 'uIris', 'uLook'].forEach((n) => { uni[n] = gl.getUniformLocation(prog, n); });
+  ['uLighting','uFace','uFringe','uMaterial','uView', 'uTex', 'uMask', 'uUseMask', 'uAlpha', 'uBlush', 'uCheek', 'uCheekR', 'uTint', 'uTintAmt', 'uHairTint', 'uHairAmt', 'uIris', 'uLook'].forEach((n) => { uni[n] = gl.getUniformLocation(prog, n); });
   const HAIR_DYE = {
     orig: [[1, 1, 1], 0],
     sakura: [[1.0, 0.62, 0.78], 0.82],
@@ -633,6 +689,7 @@
     hair_tail: [0.7, 0.6, 1], side_lock: [0.95, 0.55, 1], accessory_head: [1, 0.6, 0.9], accessory_body: [0.5, 0.8, 0.8], arm: [0.35, 0.85, 0.95],
   };
   const parts = M.parts.slice().sort((a, b) => a.z - b.z);
+  const fringe = parts.find(p => p.role === 'front_hair');
   const eyeWhitePart = parts.find((p) => p.role === 'eye_white');
 
   function buildMesh(p) {
@@ -762,6 +819,8 @@
             ax0 = elX + edx * ec - edy * es;
             ay0 = elY + edx * es + edy * ec;
           }
+          // Forearm foreshortening builds gradually beyond the elbow.
+          ay0 -= relief() * wEl * elbowVal * elbowVal * (ay0 - elY) * 0.12;
           // 2) Shoulder rotation (up to ~65° raise/wave!)
           // Keep the sleeve seam attached and soften inward swings near the torso.
           const lift = armVal < 0 ? 0.12 * Math.tanh(armVal / 0.12) : Math.min(1.18, armVal);
@@ -911,7 +970,7 @@
     if (useMask) upload(p.bMUV, p.muv);
     bindAttr(loc.aMUV, p.role === 'iris' ? p.bMUV : p.bUV, 2);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, p.tex);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, useMask ? eyeWhitePart.tex : p.tex);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, useMask ? eyeWhitePart.tex : (p.role === 'head_base' && fringe?.visible ? fringe.tex : p.tex));
     if (useMask) {
       const l = center(L.irisL || L.eyeL), r = center(L.irisR || L.eyeR);
       gl.uniform4f(uni.uIris, l.x, l.y, r.x, r.y);
@@ -923,6 +982,8 @@
     gl.uniform1f(uni.uBlush, p.role === 'head_base' ? P.cheek : 0);
     gl.uniform3fv(uni.uTint, ROLE_COLOR[p.role] || [1, 1, 1]); gl.uniform1f(uni.uTintAmt, 0);
     const isHair = p.role === 'front_hair' || p.role === 'hair_tail' || p.role === 'back_hair' || p.role === 'side_lock';
+    const material = p.role === 'head_base' ? 1 : isHair ? 2 : (p.role === 'body' || p.role === 'arm') ? 3 : 0;
+    gl.uniform1f(uni.uMaterial, material);
     gl.uniform1f(uni.uHairAmt, isHair ? hairAmtCur : 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.bTri);
     gl.drawElements(gl.TRIANGLES, p.nTri, gl.UNSIGNED_SHORT, 0);
@@ -958,6 +1019,16 @@
     };
   }
   const MOTIONS = {
+    turn: { dur: 6, apply(u) {
+      const angle = 2 * Math.PI * u;
+      const turn = Math.sin(angle);
+      const weight = smooth(0, 0.12, Math.min(u, 1 - u));
+      TG.ax += (turn * 0.85 - TG.ax) * weight;
+      TG.ay += (0.18 * Math.sin(angle * 2) - TG.ay) * weight;
+      TG.az += (-4 * turn - TG.az) * weight;
+      TG.bx = 0.45 * turn; TG.bz = 0.78 * turn;
+      TG.ebx += (0.35 * Math.sin(angle + 0.35) - TG.ebx) * weight;
+    } },
     wave: waveMotion('R'),
     waveLeft: waveMotion('L'),
     nod: { dur: 1.5, apply(u) { const e = Math.max(0, Math.sin(u * Math.PI * 4)) * (1 - u * 0.45); TG.ay -= 0.65 * e; TG.eby -= 0.25 * e; TG.mForm += 0.35 * e; } },
@@ -1200,6 +1271,11 @@
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     const n = parts.length;
     gl.useProgram(prog);
+    gl.uniform4f(uni.uFace, hc.x, hc.y, rx, ry);
+    gl.uniform4f(uni.uLighting, relief(), S.light, P.ax, P.ay);
+    const crop = fringe?.visible && fringe.crop;
+    if (crop) gl.uniform4f(uni.uFringe, crop.x, crop.y, crop.w, crop.h);
+    else gl.uniform4f(uni.uFringe, 0, 0, 0, 0);
     gl.uniform1i(uni.uTex, 0); gl.uniform1i(uni.uMask, 1);
     gl.uniform4fv(uni.uCheek, cheek); gl.uniform1f(uni.uCheekR, cheekR);
     gl.uniform3fv(uni.uHairTint, hairTintCur);
@@ -1235,7 +1311,7 @@
     labelsBuilt = false;
   }
   function markToolbar() {
-    const on = { follow: state.mode === 'follow', blink: state.auto.blink, breath: state.auto.breath, physics: state.auto.physics, wire: state.wire, layers: state.explodeTarget > 0.5 };
+    const on = { dimensional: state.dimensional, follow: state.mode === 'follow', blink: state.auto.blink, breath: state.auto.breath, physics: state.auto.physics, wire: state.wire, layers: state.explodeTarget > 0.5 };
     document.querySelectorAll('#toolbar [data-act]').forEach((b) => { if (b.dataset.act in on) b.setAttribute('aria-pressed', String(on[b.dataset.act])); });
   }
   function markMotions() {
@@ -1260,6 +1336,7 @@
     $('#btn-bg').textContent = `${t('tb_bg')}: ${t('bg_' + state.bg)}`;
   }
   function toggle(name, on) {
+    if (name === 'dimensional') state.dimensional = on ?? !state.dimensional;
     if (name === 'wire') state.wire = on ?? !state.wire;
     if (name === 'layers') state.explodeTarget = (on ?? state.explodeTarget < 0.5) ? 1 : 0;
     if (name in state.auto) state.auto[name] = on ?? !state.auto[name];
@@ -1326,6 +1403,7 @@
 
   // parameter panel: grouped sliders that show live values; dragging one pins that parameter
   const GROUPS = [
+    ['g_depth', [['s:depth', 0, 1], ['s:light', -1, 1]]],
     ['g_angle', [['ax', -1, 1], ['ay', -1, 1], ['az', -15, 15]]],
     ['g_face', [['eyeL', 0, 1.2], ['eyeR', 0, 1.2], ['ebx', -1, 1], ['eby', -1, 1], ['browY', -1, 1], ['browA', -1, 1], ['mOpen', 0, 1], ['mForm', -1, 1], ['cheek', 0, 1]]],
     ['g_body', [['bx', -1, 1], ['bz', -1, 1], ['armL', -0.12, 1.18], ['elbowL', -0.8, 1], ['armR', -0.12, 1.18], ['elbowR', -0.8, 1], ['s:breath', 0, 2], ['s:physics', 0, 2], ['s:hair', 0, 2], ['s:wind', 0, 1.5]]],
@@ -1652,6 +1730,11 @@
   Promise.all(parts.map(loadTex)).then(() => {
     document.body.classList.add('ready');
     api.ready = true;
+    if (new URLSearchParams(location.search).get('demo') === 'depth') {
+      $('#btn-closeup').click();
+      state.closeupCur = 1;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) playMotion('turn');
+    }
     requestAnimationFrame((n) => { last = n; requestAnimationFrame(frame); });
   }).catch((e) => { console.error(e); $('#fallback').hidden = false; });
 })();
