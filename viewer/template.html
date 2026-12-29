@@ -45,6 +45,10 @@
   #cam-skel { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(12px); padding: 8px 16px; border-radius: 999px; background: rgba(22,16,28,.92); border: 1px solid rgba(255,125,157,.45); color: var(--ink); font-size: 12.5px; pointer-events: none; opacity: 0; transition: opacity .22s, transform .22s; z-index: 20; box-shadow: 0 8px 28px rgba(0,0,0,.35); }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #bubble { position: fixed; left: 0; top: 0; max-width: 220px; padding: 8px 13px; border-radius: 16px 16px 16px 4px; background: rgba(24, 17, 32, .88); border: 1px solid rgba(255, 145, 175, .48); color: #fff5f8; font-size: 12.5px; line-height: 1.45; letter-spacing: .01em; pointer-events: none; opacity: 0; transform: translate(-10%, -100%) scale(.92); transition: opacity .26s ease, transform .28s cubic-bezier(.22,1,.36,1); z-index: 12; box-shadow: 0 8px 24px rgba(0,0,0,.32), 0 0 18px rgba(255,125,157,.14); white-space: nowrap; }
+  #bubble.show { opacity: 1; transform: translate(-10%, -112%) scale(1); }
+  body[data-bg="studio"] #bubble { background: rgba(255, 252, 255, .94); color: #311d2f; border-color: rgba(235, 105, 142, .45); box-shadow: 0 8px 24px rgba(60,30,55,.14); }
+  body[data-bg="green"] #bubble { display: none; }
   button { font: inherit; color: inherit; }
   .panel { background: rgba(20, 15, 27, .92); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 10px 36px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.06); }
 
@@ -215,6 +219,7 @@
   <button data-act="breath" data-i18n="tb_breath"></button>
   <button data-act="physics" data-i18n="tb_physics"></button>
   <button data-act="fx" id="btn-fx" aria-pressed="true" data-i18n="tb_fx"></button>
+  <button data-act="bubble" id="btn-bubble" aria-pressed="true" data-i18n="tb_bubble"></button>
   <button data-act="wire" id="btn-wire" data-i18n="tb_wire"></button>
   <button data-act="layers" id="btn-layers" data-i18n="tb_layers"></button>
   <button data-act="bg" id="btn-bg"></button>
@@ -227,6 +232,7 @@
   <div class="cam-head"><span class="cam-badge" id="cam-status"></span><button class="cam-close" id="cam-stop" data-i18n="cam_stop"></button></div>
   <div class="cam-stage"><video id="cam-vid" autoplay playsinline muted></video><canvas id="cam-skel" width="160" height="120"></canvas></div>
 </div>
+<div id="bubble" aria-live="polite"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <aside id="right" class="panel">

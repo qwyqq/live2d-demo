@@ -45,6 +45,10 @@
   #cam-skel { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(12px); padding: 8px 16px; border-radius: 999px; background: rgba(22,16,28,.92); border: 1px solid rgba(255,125,157,.45); color: var(--ink); font-size: 12.5px; pointer-events: none; opacity: 0; transition: opacity .22s, transform .22s; z-index: 20; box-shadow: 0 8px 28px rgba(0,0,0,.35); }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #bubble { position: fixed; left: 0; top: 0; max-width: 220px; padding: 8px 13px; border-radius: 16px 16px 16px 4px; background: rgba(24, 17, 32, .88); border: 1px solid rgba(255, 145, 175, .48); color: #fff5f8; font-size: 12.5px; line-height: 1.45; letter-spacing: .01em; pointer-events: none; opacity: 0; transform: translate(-10%, -100%) scale(.92); transition: opacity .26s ease, transform .28s cubic-bezier(.22,1,.36,1); z-index: 12; box-shadow: 0 8px 24px rgba(0,0,0,.32), 0 0 18px rgba(255,125,157,.14); white-space: nowrap; }
+  #bubble.show { opacity: 1; transform: translate(-10%, -112%) scale(1); }
+  body[data-bg="studio"] #bubble { background: rgba(255, 252, 255, .94); color: #311d2f; border-color: rgba(235, 105, 142, .45); box-shadow: 0 8px 24px rgba(60,30,55,.14); }
+  body[data-bg="green"] #bubble { display: none; }
   button { font: inherit; color: inherit; }
   .panel { background: rgba(20, 15, 27, .92); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 10px 36px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.06); }
 
@@ -215,6 +219,7 @@
   <button data-act="breath" data-i18n="tb_breath"></button>
   <button data-act="physics" data-i18n="tb_physics"></button>
   <button data-act="fx" id="btn-fx" aria-pressed="true" data-i18n="tb_fx"></button>
+  <button data-act="bubble" id="btn-bubble" aria-pressed="true" data-i18n="tb_bubble"></button>
   <button data-act="wire" id="btn-wire" data-i18n="tb_wire"></button>
   <button data-act="layers" id="btn-layers" data-i18n="tb_layers"></button>
   <button data-act="bg" id="btn-bg"></button>
@@ -227,6 +232,7 @@
   <div class="cam-head"><span class="cam-badge" id="cam-status"></span><button class="cam-close" id="cam-stop" data-i18n="cam_stop"></button></div>
   <div class="cam-stage"><video id="cam-vid" autoplay playsinline muted></video><canvas id="cam-skel" width="160" height="120"></canvas></div>
 </div>
+<div id="bubble" aria-live="polite"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <aside id="right" class="panel">
@@ -246,7 +252,7 @@
     hair_orig: '星夜紫', hair_sakura: '樱花粉', hair_ice: '冰晶蓝', hair_silver: '月光银', hair_crimson: '绯红魔女',
     expr_normal: '平常', expr_smile: '微笑', expr_tsun: '傲娇', expr_shy: '害羞', expr_wink: '眨眼', expr_surprised: '惊讶', expr_angry: '生气', expr_sleepy: '困了',
     mo_nod: '点头', mo_tilt: '歪头', mo_waveLeft: '左手打招呼', mo_wave: '右手打招呼', p_elbowL: '左肘 弯曲', p_elbowR: '右肘 弯曲', mo_talk: '说话', mo_breeze: '微风', mo_hop: '跳一下',
-    tb_follow: '鼠标跟随', tb_cam: '摄像头动捕', tb_mic: '麦克风口型', tb_blink: '自动眨眼', tb_breath: '呼吸', tb_physics: '物理', tb_fx: '粒子特效', tb_wire: '网格', tb_layers: '图层拆解', tb_snap: '拍照', tb_closeup: '半身特写', tb_fullbody: '全身视图', tb_view: '重置视角', tb_bg: '背景',
+    tb_follow: '鼠标跟随', tb_cam: '摄像头动捕', tb_mic: '麦克风口型', tb_blink: '自动眨眼', tb_breath: '呼吸', tb_physics: '物理', tb_fx: '粒子特效', tb_bubble: '心声气泡', tb_wire: '网格', tb_layers: '图层拆解', tb_snap: '拍照', tb_closeup: '半身特写', tb_fullbody: '全身视图', tb_view: '重置视角', tb_bg: '背景',
     bg_dark: '深色', bg_studio: '浅色', bg_green: '绿幕', bg_clear: '透明',
     g_angle: '头·脸角度 (ANGLE)', g_face: '眼·表情 (EYES & FACE)', g_body: '身体·物理 (BODY & PHYSICS)', g_parts: '部件图层 (PARTS)',
     p_ax: '脸 X（左右）', p_ay: '脸 Y（上下）', p_az: '脸 Z（倾斜）', p_eyeL: '左眼 开合', p_eyeR: '右眼 开合', p_ebx: '视线 X', p_eby: '视线 Y',
@@ -260,6 +266,20 @@
     mic_on: '麦克风口型已开启', mic_denied: '未获取到麦克风权限', snap_saved: '已保存高清角色截图 📸',
     credit: 'Nano Banana 16 层部件拆分 · 类 Live2D WebGL 交互绑定（与 Live2D Inc. 无关）',
     nogl: '你的浏览器不支持 WebGL，无法显示角色。',
+    mood: {
+      pat1: ['嗯？摸头吗…', '嘿嘿，好舒服~'],
+      pat2: ['再多摸一会儿也可以哦♪', '唔…感觉要融化了'],
+      pat3: ['太、太近啦！会害羞的…', '真是的，别一直摸啦 >///<'],
+      poke1: ['呀！干嘛突然戳我', '吓我一跳！'],
+      poke2: ['喂，再戳我要生气了哦？', '别闹啦，好痒的'],
+      pout: ['哼！不理你了！', '别一直戳啦，哄不好了！'],
+      forgive: ['哼…看在摸头的份上原谅你啦', '好吧好吧，这次就不计较了♪'],
+      outfit: ['这套好看吗？', '换好啦，怎么样~'],
+      acc: ['戴上这个感觉不一样呢♪', '嘿嘿，适合我吗？'],
+      seek: ['喂——在发呆吗？', '看这里看这里~'],
+      sleepy: ['呼啊…好安静，有点困了…', '唔…稍微打个盹…'],
+      wake: ['呀！你回来啦？', '刚才差点睡着了呢…'],
+    },
   },
   en: {
     vowels: 'Vowel preview', autoVoice: 'Auto',
@@ -269,7 +289,7 @@
     hair_orig: 'Midnight', hair_sakura: 'Sakura', hair_ice: 'Ice Blue', hair_silver: 'Silver', hair_crimson: 'Crimson',
     expr_normal: 'Neutral', expr_smile: 'Smile', expr_tsun: 'Pouty', expr_shy: 'Shy', expr_wink: 'Wink', expr_surprised: 'Surprised', expr_angry: 'Angry', expr_sleepy: 'Sleepy',
     mo_nod: 'Nod', mo_tilt: 'Head tilt', mo_waveLeft: 'Wave left', mo_wave: 'Wave right', p_elbowL: 'Left elbow', p_elbowR: 'Right elbow', mo_talk: 'Chat', mo_breeze: 'Breeze', mo_hop: 'Hop',
-    tb_follow: 'Follow', tb_cam: 'Webcam Track', tb_mic: 'Mic Lip-Sync', tb_blink: 'Blink', tb_breath: 'Breath', tb_physics: 'Physics', tb_fx: 'FX', tb_wire: 'Mesh', tb_layers: 'Layers', tb_snap: 'Photo', tb_closeup: 'Bust-Up', tb_fullbody: 'Full Body', tb_view: 'Reset View', tb_bg: 'BG',
+    tb_follow: 'Follow', tb_cam: 'Webcam Track', tb_mic: 'Mic Lip-Sync', tb_blink: 'Blink', tb_breath: 'Breath', tb_physics: 'Physics', tb_fx: 'FX', tb_bubble: 'Mood', tb_wire: 'Mesh', tb_layers: 'Layers', tb_snap: 'Photo', tb_closeup: 'Bust-Up', tb_fullbody: 'Full Body', tb_view: 'Reset View', tb_bg: 'BG',
     bg_dark: 'Dark', bg_studio: 'Light', bg_green: 'Green', bg_clear: 'Clear',
     g_angle: 'Head & face angle (ANGLE)', g_face: 'Eyes & face (EYES & FACE)', g_body: 'Body & physics (BODY & PHYSICS)', g_parts: 'Part layers (PARTS)',
     p_ax: 'Face X (turn)', p_ay: 'Face Y (nod)', p_az: 'Face Z (tilt)', p_eyeL: 'Left eye open', p_eyeR: 'Right eye open', p_ebx: 'Gaze X', p_eby: 'Gaze Y',
@@ -283,6 +303,20 @@
     mic_on: 'Mic lip-sync active', mic_denied: 'Microphone permission denied', snap_saved: 'Snapshot saved 📸',
     credit: '16 Nano Banana layers · Live2D-style WebGL rig (not affiliated with Live2D Inc.)',
     nogl: 'Your browser does not support WebGL, so the character cannot be shown.',
+    mood: {
+      pat1: ['Hmm? Headpats?', 'Hehe, that feels nice~'],
+      pat2: ['You can pat a little longer♪', 'Mmm… so cozy'],
+      pat3: ['T-too close! I\'m blushing…', 'Hey, stop teasing me >///<'],
+      poke1: ['Eek! Don\'t poke me!', 'Hey, you startled me!'],
+      poke2: ['Keep poking and I\'ll pout!', 'Stop it, that tickles!'],
+      pout: ['Hmph! Not talking to you!', 'Too many pokes! Pat me to apologize!'],
+      forgive: ['Hmph… fine, I forgive you~', 'Okay okay, we\'re good♪'],
+      outfit: ['How does this outfit look?', 'Ta-da! Do you like it?'],
+      acc: ['Ooh, this changes the vibe♪', 'Does it suit me?'],
+      seek: ['Heeey—still there?', 'Look over here~'],
+      sleepy: ['Yaaawn… so quiet…', 'Getting a little sleepy…'],
+      wake: ['Oh! You\'re back!', 'I almost dozed off there…'],
+    },
   },
   ja: {
     vowels: '口の形', autoVoice: '自動',
@@ -292,7 +326,7 @@
     hair_orig: '星夜紫', hair_sakura: '桜ピンク', hair_ice: 'アイスブルー', hair_silver: '月光銀', hair_crimson: '深紅',
     expr_normal: '通常', expr_smile: '笑顔', expr_tsun: 'ツン', expr_shy: '照れ', expr_wink: 'ウィンク', expr_surprised: '驚き', expr_angry: '怒り', expr_sleepy: 'おやすみ',
     mo_nod: 'うなずき', mo_tilt: '首かしげ', mo_waveLeft: '左手を振る', mo_wave: '右手を振る', p_elbowL: '左ひじ', p_elbowR: '右ひじ', mo_talk: 'おしゃべり', mo_breeze: 'そよ風', mo_hop: 'ぴょん',
-    tb_follow: 'マウス追従', tb_cam: 'カメラ追跡', tb_mic: 'マイク口パク', tb_blink: 'まばたき', tb_breath: '呼吸', tb_physics: '物理', tb_fx: 'エフェクト', tb_wire: 'メッシュ', tb_layers: 'レイヤー分解', tb_snap: '撮影', tb_closeup: 'バストアップ', tb_fullbody: '全身表示', tb_view: '視点リセット', tb_bg: '背景',
+    tb_follow: 'マウス追従', tb_cam: 'カメラ追跡', tb_mic: 'マイク口パク', tb_blink: 'まばたき', tb_breath: '呼吸', tb_physics: '物理', tb_fx: 'エフェクト', tb_bubble: '心の声', tb_wire: 'メッシュ', tb_layers: 'レイヤー分解', tb_snap: '撮影', tb_closeup: 'バストアップ', tb_fullbody: '全身表示', tb_view: '視点リセット', tb_bg: '背景',
     bg_dark: 'ダーク', bg_studio: 'ライト', bg_green: 'グリーン', bg_clear: '透明',
     g_angle: '頭・顔角度 (ANGLE)', g_face: '目・表情 (EYES & FACE)', g_body: '体・物理 (BODY & PHYSICS)', g_parts: 'パーツレイヤー (PARTS)',
     p_ax: '顔 X（左右）', p_ay: '顔 Y（上下）', p_az: '顔 Z（傾き）', p_eyeL: '左目 開閉', p_eyeR: '右目 開閉', p_ebx: '視線 X', p_eby: '視線 Y',
@@ -306,6 +340,20 @@
     mic_on: 'マイク口パク有効', mic_denied: 'マイク権限がありません', snap_saved: 'スナップショットを保存しました 📸',
     credit: 'Nano Banana 16パーツ分解 · Live2D 風 WebGL リグ（Live2D Inc. とは無関係）',
     nogl: 'お使いのブラウザは WebGL に対応していないため、キャラクターを表示できません。',
+    mood: {
+      pat1: ['ん？なでてくれるの…', 'えへへ、気持ちいい~'],
+      pat2: ['もっとなでてもいいよ♪', 'うぅ…とろけそう'],
+      pat3: ['ち、近いよ！照れるって…', 'もう、からかわないで >///<'],
+      poke1: ['ひゃっ！急にツンツンしないで', 'びっくりした！'],
+      poke2: ['もー、怒るからね？', 'くすぐったいってば！'],
+      pout: ['ふんっ！知らない！', 'なでて謝るまで許さないんだから！'],
+      forgive: ['ふん…今回だけ許してあげる♪', 'しょうがないなぁ、仲直りね'],
+      outfit: ['このコーデ、どうかな？', '着替えたよ、似合う？'],
+      acc: ['雰囲気かわるね♪', 'えへへ、似合ってる？'],
+      seek: ['ねー、ぼーっとしてるの？', 'こっち見て~'],
+      sleepy: ['ふぁあ…静かだなぁ…', 'ちょっと眠くなってきた…'],
+      wake: ['あっ！おかえり！', 'いま寝落ちしかけてたよ…'],
+    },
   },
 };
 </script>
@@ -375,9 +423,10 @@
   const vowels = { A: [0.99, 1.03, 0.06], I: [0.27, 1.29, 0.52],
     U: [0.34, 0.55, -0.12], E: [0.58, 1.19, 0.32], O: [0.83, 0.68, -0.16] };
   const sequence = 'AIUEO';
-  let vowelIndex = 0, mouthWidth = 1, lastPat = -10, lastInput = 0;
+  let vowelIndex = 0, mouthWidth = 1, lastPat = -10, lastInput = 0, lastPoke = -10;
+  let poutUntil = 0, pokeCount = 0, wasDrowsy = false, seekDone = false, sleepDone = false, leanCur = 0;
   const expression = { ...ZERO };
-  Object.assign(state, { vowel: '', voice: '', affection: 0, idleAction: '', fpsLimit: 60 });
+  Object.assign(state, { vowel: '', voice: '', affection: 0, annoyance: 0, idleAction: '', fpsLimit: 60 });
   function setVowel(name) {
     lastInput = state.t;
     state.vowel = Object.hasOwn(vowels, name) ? name : '';
@@ -765,11 +814,12 @@
   function computeView() {
     const ex = 1 - 0.56 * state.explode;
     const cu = state.closeupCur;
+    const zoomEff = state.zoom * (1 + leanCur);
     if (vw / vh < 0.8) {
       // portrait phones: full-body or bust-up toggle
       const zFull = Math.min(vw / W, (vh * 0.88) / H) * 1.02;
       const zBust = (vw / W) * 1.65;
-      base = (zFull + (zBust - zFull) * cu) * state.zoom * ex;
+      base = (zFull + (zBust - zFull) * cu) * zoomEff * ex;
       ox = vw / 2 - hc.x * base + state.panX + drift[0].x;
       const oyFull = vh * 0.94 - H * base;
       const oyBust = vh * 0.34 - hc.y * base;
@@ -779,7 +829,7 @@
     const aw = Math.max(200, vw - insetL - insetR), ah = vh - insetT;
     const fitFull = Math.min(aw / W, (ah * 0.98) / H);
     const fitBust = fitFull * 1.82;
-    base = (fitFull + (fitBust - fitFull) * cu) * state.zoom * ex;
+    base = (fitFull + (fitBust - fitFull) * cu) * zoomEff * ex;
     ox = insetL + aw / 2 - (W / 2) * base + state.panX + drift[0].x;
     const oyFull = vh - H * base - (ah - H * base) * 0.32;
     const oyBust = insetT + ah * 0.31 - hc.y * base;
@@ -877,7 +927,9 @@
     const def = EXPR[state.expr] || {};
     const desired = Object.assign({}, ZERO, def);
     const ex = expression;
+    const pouting = state.expr === 'normal' && t < poutUntil;
     if (state.reactExpr && t < state.reactUntil) Object.assign(desired, EXPR[state.reactExpr]);
+    else if (pouting) Object.assign(desired, EXPR.tsun);
     else state.reactExpr = null;
     for (const k of KEYS) ex[k] += (desired[k] - ex[k]) * (1 - Math.exp(-dt * 13));
     Object.assign(TG, ex);
@@ -886,6 +938,8 @@
       !state.reactExpr && state.mode !== 'manual' && !state.vowel && api.micLevel < 0.02;
     state.fpsLimit = free && quiet > 6 ? 30 : 60;
     if (t - lastPat > 7) state.affection = 0;
+    if (t - lastPoke > 8 && !pouting) { pokeCount = 0; state.annoyance = 0; }
+    let leanTarget = 0;
     const m = state.mode;
     if (api.camTrack && api.camTrack.active) {
       const ct = api.camTrack.target;
@@ -940,17 +994,29 @@
       if (!ex.eby) TG.eby = look.y * amp + TG.ay * 0.46;
     }
     state.idleAction = '';
-    if (free && state.auto.idle && state.expr === 'normal' && quiet > 9) {
-      const phase = (quiet - 9) % 36;
-      const i = Math.floor(phase / 12), u = (phase % 12) / 3.2;
+    if (free && state.auto.idle && state.expr === 'normal' && !pouting && quiet > 9) {
+      const phase = (quiet - 9) % 44;
+      const i = Math.floor(phase / 11), u = (phase % 11) / 3.4;
       if (u < 1) {
         const f = Math.sin(Math.PI * u) ** 2;
-        state.idleAction = ['look', 'yawn', 'stretch'][i];
+        state.idleAction = ['look', 'seek', 'yawn', 'stretch'][i];
         if (i === 0) { TG.ax += 0.47*f; TG.ebx += 0.57*f; TG.az -= 5*f; }
-        if (i === 1) { TG.eyeL *= 1-f; TG.eyeR *= 1-f; TG.mOpen = 0.88*f; TG.ay += 0.25*f; }
-        if (i === 2) { TG.armL += 0.78*f; TG.armR += 0.82*f; TG.elbowL += 0.75*f; TG.elbowR += 0.8*f; TG.az += 6*f; }
+        if (i === 1) {
+          leanTarget = 0.055 * f;
+          TG.ax *= 1 - f; TG.ay += 0.1 * f; TG.ebx *= 1 - f; TG.eby += 0.08 * f;
+          TG.armR += 0.72 * f; TG.elbowR += 0.72 * f + 0.16 * Math.sin(u * Math.PI * 6) * f;
+          TG.mForm = Math.min(1, TG.mForm + 0.55 * f);
+          if (!seekDone && u > 0.18) { seekDone = true; api.onMood?.('seek'); }
+        }
+        if (i === 2) {
+          TG.eyeL *= 1-f; TG.eyeR *= 1-f; TG.mOpen = 0.88*f; TG.ay += 0.25*f;
+          wasDrowsy = true;
+          if (!sleepDone && u > 0.2) { sleepDone = true; api.onMood?.('sleepy'); }
+        }
+        if (i === 3) { TG.armL += 0.78*f; TG.armR += 0.82*f; TG.elbowL += 0.75*f; TG.elbowR += 0.8*f; TG.az += 6*f; }
       }
     }
+    leanCur += (leanTarget - leanCur) * (1 - Math.exp(-dt * 4.5));
     if (state.talking && m !== 'manual') {
       if (t > talk.next) {
         const pause = Math.random() < 0.12;
@@ -1156,7 +1222,9 @@
     if (row) { row.classList.toggle('off', !p.visible); row.querySelector('input').checked = p.visible; }
   }
   function resetAll() {
-    lastInput = state.t; lastPat = -10; state.affection = 0; setVowel('');
+    lastInput = state.t; lastPat = -10; lastPoke = -10; state.affection = 0; state.annoyance = 0;
+    poutUntil = 0; pokeCount = 0; wasDrowsy = false; seekDone = false; sleepDone = false; leanCur = 0;
+    setVowel('');
     for (const d of drift) d.x = d.v = 0;
     patUntil = 0; state.reactExpr = null; gesture = null; canvas.style.cursor = '';
     state.pin = {}; state.manual = {}; Object.assign(S, S0); state.motion = null; state.talking = false;
@@ -1269,14 +1337,21 @@
     if (g.kind === 'head') {
       api.pat();
     } else {
-      api.hop(0.32);
-      api.react('wink', 1.1);
-      api.burst?.('sparkle', 4);
+      api.poke();
     }
   }
   function wire() {
     for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown']) {
-      window.addEventListener(type, () => { lastInput = state.t; state.fpsLimit = 60; }, {passive:true});
+      window.addEventListener(type, () => {
+        if (wasDrowsy && state.t - lastInput > 4) {
+          wasDrowsy = false;
+          api.hop(0.18);
+          api.react('surprised', 0.55);
+          api.onMood?.('wake');
+        }
+        seekDone = false; sleepDone = false;
+        lastInput = state.t; state.fpsLimit = 60;
+      }, {passive:true});
     }
     document.querySelectorAll('#vowels button').forEach(b => b.addEventListener('click', () => setVowel(b.dataset.vowel)));
     window.addEventListener('pointermove', (e) => {
@@ -1331,7 +1406,7 @@
     document.querySelectorAll('#langs button').forEach((b) => b.addEventListener('click', () => applyLang(b.dataset.lang)));
     document.querySelectorAll('#toolbar [data-act]').forEach((b) => b.addEventListener('click', () => {
       const a = b.dataset.act;
-      if (a === 'cam' || a === 'mic' || a === 'fx' || a === 'snap') return; // handled by extras.js
+      if (a === 'cam' || a === 'mic' || a === 'fx' || a === 'snap' || a === 'bubble') return; // handled by extras.js
       if (a === 'closeup') {
         state.closeup = !state.closeup;
         state.zoom = 1; state.panX = 0; state.panY = 0;
@@ -1412,11 +1487,53 @@
     pat() {
       if (gesture) gesture.patted = true;
       patUntil = state.t + 1.4;
+      lastInput = state.t;
+      wasDrowsy = false;
+      if (state.t < poutUntil) {
+        poutUntil = 0; pokeCount = 0; state.annoyance = 0;
+        state.affection = 1; lastPat = state.t;
+        api.react('smile', 2.4);
+        playMotion('wave');
+        api.burst?.('heart', 8);
+        api.onMood?.('forgive');
+        return;
+      }
       state.affection = state.t - lastPat < 6 ? Math.min(3, state.affection + 1) : 1;
-      lastPat = lastInput = state.t;
+      lastPat = state.t;
       api.react(state.affection === 3 ? 'shy' : 'smile', state.affection === 3 ? 2.3 : 1.4);
       if (state.affection === 2) api.hop(0.14);
       api.burst?.('heart', 6);
+      api.onMood?.(state.affection === 3 ? 'pat3' : state.affection === 2 ? 'pat2' : 'pat1');
+    },
+    poke() {
+      lastInput = state.t;
+      wasDrowsy = false;
+      pokeCount = state.t - lastPoke < 7 ? pokeCount + 1 : 1;
+      lastPoke = state.t;
+      state.annoyance = Math.min(3, pokeCount);
+      if (pokeCount >= 3) {
+        poutUntil = state.t + 14;
+        api.hop(0.22);
+        api.react('angry', 3.2);
+        api.burst?.('anger', 5);
+        api.onMood?.('pout');
+      } else if (pokeCount === 2) {
+        api.hop(0.26);
+        api.react('surprised', 1.2);
+        api.burst?.('sparkle', 5);
+        api.onMood?.('poke2');
+      } else {
+        api.hop(0.32);
+        api.react('wink', 1.1);
+        api.burst?.('sparkle', 4);
+        api.onMood?.('poke1');
+      }
+    },
+    reactWardrobe(kind) {
+      lastInput = state.t;
+      wasDrowsy = false;
+      api.react('smile', 1.6);
+      api.onMood?.(kind === 'acc' ? 'acc' : 'outfit');
     },
     headBox() {
       computeView();
@@ -1486,7 +1603,7 @@
     };
   }
 
-  // ---------------------------------------------------------------- Toast
+  // ---------------------------------------------------------------- Toast & Mood Bubble
   let toastTimer = null;
   function showToast(msg, ms = 2200) {
     const el = $('#toast');
@@ -1495,6 +1612,42 @@
     el.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+
+  let bubbleEnabled = true, bubbleTimer = null, bubbleVisible = false;
+  const bubbleEl = $('#bubble');
+  function positionBubble() {
+    if (!bubbleEl || !bubbleVisible || !api.ready) return;
+    const hb = api.headBox();
+    const x = clamp(hb.x + hb.w * 0.78, 24, window.innerWidth - 220);
+    const y = clamp(hb.y + hb.h * 0.14, 72, window.innerHeight - 60);
+    bubbleEl.style.left = x + 'px';
+    bubbleEl.style.top = y + 'px';
+  }
+  function showMoodBubble(key) {
+    if (!bubbleEnabled || !bubbleEl || api.state.explode > 0.1) return;
+    const lang = api.state.lang || 'zh';
+    const d = (window.__I18N__ && window.__I18N__[lang] && window.__I18N__[lang].mood) || {};
+    const list = d[key];
+    if (!list || !list.length) return;
+    bubbleEl.textContent = list[Math.floor(Math.random() * list.length)];
+    bubbleVisible = true;
+    positionBubble();
+    bubbleEl.classList.add('show');
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => {
+      bubbleVisible = false;
+      bubbleEl.classList.remove('show');
+    }, 2800);
+  }
+  api.onMood = showMoodBubble;
+  const btnBubble = $('#btn-bubble');
+  if (btnBubble) {
+    btnBubble.addEventListener('click', () => {
+      bubbleEnabled = !bubbleEnabled;
+      btnBubble.setAttribute('aria-pressed', String(bubbleEnabled));
+      if (!bubbleEnabled && bubbleEl) { bubbleVisible = false; bubbleEl.classList.remove('show'); }
+    });
   }
 
   // ---------------------------------------------------------------- 2D Particle FX + Head-Pat (zero-cost when idle!)
@@ -1577,6 +1730,7 @@
     fxLast = now;
     if (patDecay > 0) { patDecay -= dt; if (patDecay <= 0) patCount = 0; }
     if (patCooldown > 0) patCooldown -= dt;
+    if (bubbleVisible) positionBubble();
 
     if (fxCtx) {
       if (fxEnabled && api.ready && api.state.explode < 0.1) {
@@ -1625,6 +1779,7 @@
       api.setOutfit(b.dataset.outfit);
       document.querySelectorAll('#outfits button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       api.hop(0.32);
+      api.reactWardrobe?.('outfit');
       burstHead('sparkle', 8);
     });
   });
@@ -1634,7 +1789,7 @@
       const on = api.toggleAcc(b.dataset.acc);
       b.setAttribute('aria-pressed', String(on));
       api.hop(0.22);
-      if (on) burstHead('sparkle', 5);
+      if (on) { api.reactWardrobe?.('acc'); burstHead('sparkle', 5); }
     });
   });
 

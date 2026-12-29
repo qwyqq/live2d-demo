@@ -63,9 +63,10 @@
   const vowels = { A: [0.99, 1.03, 0.06], I: [0.27, 1.29, 0.52],
     U: [0.34, 0.55, -0.12], E: [0.58, 1.19, 0.32], O: [0.83, 0.68, -0.16] };
   const sequence = 'AIUEO';
-  let vowelIndex = 0, mouthWidth = 1, lastPat = -10, lastInput = 0;
+  let vowelIndex = 0, mouthWidth = 1, lastPat = -10, lastInput = 0, lastPoke = -10;
+  let poutUntil = 0, pokeCount = 0, wasDrowsy = false, seekDone = false, sleepDone = false, leanCur = 0;
   const expression = { ...ZERO };
-  Object.assign(state, { vowel: '', voice: '', affection: 0, idleAction: '', fpsLimit: 60 });
+  Object.assign(state, { vowel: '', voice: '', affection: 0, annoyance: 0, idleAction: '', fpsLimit: 60 });
   function setVowel(name) {
     lastInput = state.t;
     state.vowel = Object.hasOwn(vowels, name) ? name : '';
@@ -453,11 +454,12 @@
   function computeView() {
     const ex = 1 - 0.56 * state.explode;
     const cu = state.closeupCur;
+    const zoomEff = state.zoom * (1 + leanCur);
     if (vw / vh < 0.8) {
       // portrait phones: full-body or bust-up toggle
       const zFull = Math.min(vw / W, (vh * 0.88) / H) * 1.02;
       const zBust = (vw / W) * 1.65;
-      base = (zFull + (zBust - zFull) * cu) * state.zoom * ex;
+      base = (zFull + (zBust - zFull) * cu) * zoomEff * ex;
       ox = vw / 2 - hc.x * base + state.panX + drift[0].x;
       const oyFull = vh * 0.94 - H * base;
       const oyBust = vh * 0.34 - hc.y * base;
@@ -467,7 +469,7 @@
     const aw = Math.max(200, vw - insetL - insetR), ah = vh - insetT;
     const fitFull = Math.min(aw / W, (ah * 0.98) / H);
     const fitBust = fitFull * 1.82;
-    base = (fitFull + (fitBust - fitFull) * cu) * state.zoom * ex;
+    base = (fitFull + (fitBust - fitFull) * cu) * zoomEff * ex;
     ox = insetL + aw / 2 - (W / 2) * base + state.panX + drift[0].x;
     const oyFull = vh - H * base - (ah - H * base) * 0.32;
     const oyBust = insetT + ah * 0.31 - hc.y * base;
@@ -565,7 +567,9 @@
     const def = EXPR[state.expr] || {};
     const desired = Object.assign({}, ZERO, def);
     const ex = expression;
+    const pouting = state.expr === 'normal' && t < poutUntil;
     if (state.reactExpr && t < state.reactUntil) Object.assign(desired, EXPR[state.reactExpr]);
+    else if (pouting) Object.assign(desired, EXPR.tsun);
     else state.reactExpr = null;
     for (const k of KEYS) ex[k] += (desired[k] - ex[k]) * (1 - Math.exp(-dt * 13));
     Object.assign(TG, ex);
@@ -574,6 +578,8 @@
       !state.reactExpr && state.mode !== 'manual' && !state.vowel && api.micLevel < 0.02;
     state.fpsLimit = free && quiet > 6 ? 30 : 60;
     if (t - lastPat > 7) state.affection = 0;
+    if (t - lastPoke > 8 && !pouting) { pokeCount = 0; state.annoyance = 0; }
+    let leanTarget = 0;
     const m = state.mode;
     if (api.camTrack && api.camTrack.active) {
       const ct = api.camTrack.target;
@@ -628,17 +634,29 @@
       if (!ex.eby) TG.eby = look.y * amp + TG.ay * 0.46;
     }
     state.idleAction = '';
-    if (free && state.auto.idle && state.expr === 'normal' && quiet > 9) {
-      const phase = (quiet - 9) % 36;
-      const i = Math.floor(phase / 12), u = (phase % 12) / 3.2;
+    if (free && state.auto.idle && state.expr === 'normal' && !pouting && quiet > 9) {
+      const phase = (quiet - 9) % 44;
+      const i = Math.floor(phase / 11), u = (phase % 11) / 3.4;
       if (u < 1) {
         const f = Math.sin(Math.PI * u) ** 2;
-        state.idleAction = ['look', 'yawn', 'stretch'][i];
+        state.idleAction = ['look', 'seek', 'yawn', 'stretch'][i];
         if (i === 0) { TG.ax += 0.47*f; TG.ebx += 0.57*f; TG.az -= 5*f; }
-        if (i === 1) { TG.eyeL *= 1-f; TG.eyeR *= 1-f; TG.mOpen = 0.88*f; TG.ay += 0.25*f; }
-        if (i === 2) { TG.armL += 0.78*f; TG.armR += 0.82*f; TG.elbowL += 0.75*f; TG.elbowR += 0.8*f; TG.az += 6*f; }
+        if (i === 1) {
+          leanTarget = 0.055 * f;
+          TG.ax *= 1 - f; TG.ay += 0.1 * f; TG.ebx *= 1 - f; TG.eby += 0.08 * f;
+          TG.armR += 0.72 * f; TG.elbowR += 0.72 * f + 0.16 * Math.sin(u * Math.PI * 6) * f;
+          TG.mForm = Math.min(1, TG.mForm + 0.55 * f);
+          if (!seekDone && u > 0.18) { seekDone = true; api.onMood?.('seek'); }
+        }
+        if (i === 2) {
+          TG.eyeL *= 1-f; TG.eyeR *= 1-f; TG.mOpen = 0.88*f; TG.ay += 0.25*f;
+          wasDrowsy = true;
+          if (!sleepDone && u > 0.2) { sleepDone = true; api.onMood?.('sleepy'); }
+        }
+        if (i === 3) { TG.armL += 0.78*f; TG.armR += 0.82*f; TG.elbowL += 0.75*f; TG.elbowR += 0.8*f; TG.az += 6*f; }
       }
     }
+    leanCur += (leanTarget - leanCur) * (1 - Math.exp(-dt * 4.5));
     if (state.talking && m !== 'manual') {
       if (t > talk.next) {
         const pause = Math.random() < 0.12;
@@ -844,7 +862,9 @@
     if (row) { row.classList.toggle('off', !p.visible); row.querySelector('input').checked = p.visible; }
   }
   function resetAll() {
-    lastInput = state.t; lastPat = -10; state.affection = 0; setVowel('');
+    lastInput = state.t; lastPat = -10; lastPoke = -10; state.affection = 0; state.annoyance = 0;
+    poutUntil = 0; pokeCount = 0; wasDrowsy = false; seekDone = false; sleepDone = false; leanCur = 0;
+    setVowel('');
     for (const d of drift) d.x = d.v = 0;
     patUntil = 0; state.reactExpr = null; gesture = null; canvas.style.cursor = '';
     state.pin = {}; state.manual = {}; Object.assign(S, S0); state.motion = null; state.talking = false;
@@ -957,14 +977,21 @@
     if (g.kind === 'head') {
       api.pat();
     } else {
-      api.hop(0.32);
-      api.react('wink', 1.1);
-      api.burst?.('sparkle', 4);
+      api.poke();
     }
   }
   function wire() {
     for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown']) {
-      window.addEventListener(type, () => { lastInput = state.t; state.fpsLimit = 60; }, {passive:true});
+      window.addEventListener(type, () => {
+        if (wasDrowsy && state.t - lastInput > 4) {
+          wasDrowsy = false;
+          api.hop(0.18);
+          api.react('surprised', 0.55);
+          api.onMood?.('wake');
+        }
+        seekDone = false; sleepDone = false;
+        lastInput = state.t; state.fpsLimit = 60;
+      }, {passive:true});
     }
     document.querySelectorAll('#vowels button').forEach(b => b.addEventListener('click', () => setVowel(b.dataset.vowel)));
     window.addEventListener('pointermove', (e) => {
@@ -1019,7 +1046,7 @@
     document.querySelectorAll('#langs button').forEach((b) => b.addEventListener('click', () => applyLang(b.dataset.lang)));
     document.querySelectorAll('#toolbar [data-act]').forEach((b) => b.addEventListener('click', () => {
       const a = b.dataset.act;
-      if (a === 'cam' || a === 'mic' || a === 'fx' || a === 'snap') return; // handled by extras.js
+      if (a === 'cam' || a === 'mic' || a === 'fx' || a === 'snap' || a === 'bubble') return; // handled by extras.js
       if (a === 'closeup') {
         state.closeup = !state.closeup;
         state.zoom = 1; state.panX = 0; state.panY = 0;
@@ -1100,11 +1127,53 @@
     pat() {
       if (gesture) gesture.patted = true;
       patUntil = state.t + 1.4;
+      lastInput = state.t;
+      wasDrowsy = false;
+      if (state.t < poutUntil) {
+        poutUntil = 0; pokeCount = 0; state.annoyance = 0;
+        state.affection = 1; lastPat = state.t;
+        api.react('smile', 2.4);
+        playMotion('wave');
+        api.burst?.('heart', 8);
+        api.onMood?.('forgive');
+        return;
+      }
       state.affection = state.t - lastPat < 6 ? Math.min(3, state.affection + 1) : 1;
-      lastPat = lastInput = state.t;
+      lastPat = state.t;
       api.react(state.affection === 3 ? 'shy' : 'smile', state.affection === 3 ? 2.3 : 1.4);
       if (state.affection === 2) api.hop(0.14);
       api.burst?.('heart', 6);
+      api.onMood?.(state.affection === 3 ? 'pat3' : state.affection === 2 ? 'pat2' : 'pat1');
+    },
+    poke() {
+      lastInput = state.t;
+      wasDrowsy = false;
+      pokeCount = state.t - lastPoke < 7 ? pokeCount + 1 : 1;
+      lastPoke = state.t;
+      state.annoyance = Math.min(3, pokeCount);
+      if (pokeCount >= 3) {
+        poutUntil = state.t + 14;
+        api.hop(0.22);
+        api.react('angry', 3.2);
+        api.burst?.('anger', 5);
+        api.onMood?.('pout');
+      } else if (pokeCount === 2) {
+        api.hop(0.26);
+        api.react('surprised', 1.2);
+        api.burst?.('sparkle', 5);
+        api.onMood?.('poke2');
+      } else {
+        api.hop(0.32);
+        api.react('wink', 1.1);
+        api.burst?.('sparkle', 4);
+        api.onMood?.('poke1');
+      }
+    },
+    reactWardrobe(kind) {
+      lastInput = state.t;
+      wasDrowsy = false;
+      api.react('smile', 1.6);
+      api.onMood?.(kind === 'acc' ? 'acc' : 'outfit');
     },
     headBox() {
       computeView();

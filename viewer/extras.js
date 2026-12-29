@@ -33,7 +33,7 @@
     };
   }
 
-  // ---------------------------------------------------------------- Toast
+  // ---------------------------------------------------------------- Toast & Mood Bubble
   let toastTimer = null;
   function showToast(msg, ms = 2200) {
     const el = $('#toast');
@@ -42,6 +42,42 @@
     el.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+
+  let bubbleEnabled = true, bubbleTimer = null, bubbleVisible = false;
+  const bubbleEl = $('#bubble');
+  function positionBubble() {
+    if (!bubbleEl || !bubbleVisible || !api.ready) return;
+    const hb = api.headBox();
+    const x = clamp(hb.x + hb.w * 0.78, 24, window.innerWidth - 220);
+    const y = clamp(hb.y + hb.h * 0.14, 72, window.innerHeight - 60);
+    bubbleEl.style.left = x + 'px';
+    bubbleEl.style.top = y + 'px';
+  }
+  function showMoodBubble(key) {
+    if (!bubbleEnabled || !bubbleEl || api.state.explode > 0.1) return;
+    const lang = api.state.lang || 'zh';
+    const d = (window.__I18N__ && window.__I18N__[lang] && window.__I18N__[lang].mood) || {};
+    const list = d[key];
+    if (!list || !list.length) return;
+    bubbleEl.textContent = list[Math.floor(Math.random() * list.length)];
+    bubbleVisible = true;
+    positionBubble();
+    bubbleEl.classList.add('show');
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => {
+      bubbleVisible = false;
+      bubbleEl.classList.remove('show');
+    }, 2800);
+  }
+  api.onMood = showMoodBubble;
+  const btnBubble = $('#btn-bubble');
+  if (btnBubble) {
+    btnBubble.addEventListener('click', () => {
+      bubbleEnabled = !bubbleEnabled;
+      btnBubble.setAttribute('aria-pressed', String(bubbleEnabled));
+      if (!bubbleEnabled && bubbleEl) { bubbleVisible = false; bubbleEl.classList.remove('show'); }
+    });
   }
 
   // ---------------------------------------------------------------- 2D Particle FX + Head-Pat (zero-cost when idle!)
@@ -124,6 +160,7 @@
     fxLast = now;
     if (patDecay > 0) { patDecay -= dt; if (patDecay <= 0) patCount = 0; }
     if (patCooldown > 0) patCooldown -= dt;
+    if (bubbleVisible) positionBubble();
 
     if (fxCtx) {
       if (fxEnabled && api.ready && api.state.explode < 0.1) {
@@ -172,6 +209,7 @@
       api.setOutfit(b.dataset.outfit);
       document.querySelectorAll('#outfits button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       api.hop(0.32);
+      api.reactWardrobe?.('outfit');
       burstHead('sparkle', 8);
     });
   });
@@ -181,7 +219,7 @@
       const on = api.toggleAcc(b.dataset.acc);
       b.setAttribute('aria-pressed', String(on));
       api.hop(0.22);
-      if (on) burstHead('sparkle', 5);
+      if (on) { api.reactWardrobe?.('acc'); burstHead('sparkle', 5); }
     });
   });
 
