@@ -20,3 +20,4 @@ cp dist/index.html index.html
 ## 动画回归测试
 在项目目录运行 node tracking.test.cjs。浏览器测试需要本机 Chrome 和 playwright-core（npm install --no-save playwright-core），运行 node animation.test.cjs。
 运行 node performance.test.cjs 检查互动、待机、口型及帧率上限。口型预览中选择自动可恢复语音驱动。
+运行 node arms.test.cjs 检查左右挥手与肘部滑杆。双击参数行解除固定。

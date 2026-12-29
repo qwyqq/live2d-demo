@@ -336,7 +336,7 @@
     face: ['ax','ay','az','ebx','eby','mOpen'],
     expression: ['eyeL','eyeR','mForm','browY','browA'],
     torso: ['bx','bz'],
-    arms: ['armL','armR','elbowL','elbowR'],
+    armL: ['armL'], armR: ['armR'], elbowL: ['elbowL'], elbowR: ['elbowR'],
   };
   const seen = new Map();
   function releaseMissing(now) {
@@ -429,13 +429,42 @@
       api.camTrack.hasEyes = false;
     }
     // Skin-blob height in left/right outer thirds holds arm up steadily when raised!
-    seen.set('arms', performance.now());
+    const now = performance.now();
+    for (const key of ['armL','armR','elbowL','elbowR']) seen.set(key, now);
     const rawArmL = lSkinCnt > 14 ? clamp((lSkinY / lSkinCnt) * 1.45 - 0.15, 0, 1.1) : 0;
     const rawArmR = rSkinCnt > 14 ? clamp((rSkinY / rSkinCnt) * 1.45 - 0.15, 0, 1.1) : 0;
     t.armL = F.armL.filter(rawArmL, dt);
     t.armR = F.armR.filter(rawArmR, dt);
     t.elbowL = F.elbowL.filter(rawArmL * 0.45, dt);
     t.elbowR = F.elbowR.filter(rawArmR * 0.45, dt);
+  }
+
+  function tracked(pt) {
+    return pt && Number.isFinite(pt.x) && Number.isFinite(pt.y) &&
+      (pt.visibility ?? 1) >= 0.4 && (pt.presence ?? 1) >= 0.4;
+  }
+
+  // Video is mirrored in CSS only. Measure in image-height units so that
+  // changing camera aspect ratio doesn't change the inferred joint angle.
+  function trackArm(side, shoulder, elbow, wrist, dt, now) {
+    if (!tracked(shoulder) || !tracked(elbow)) return;
+    const aspect = camVid.videoHeight && camVid.videoWidth ? camVid.videoWidth / camVid.videoHeight : 4 / 3;
+    const scale = side === 'L' ? aspect : -aspect;
+    const dx = (elbow.x - shoulder.x) * scale, dy = elbow.y - shoulder.y;
+    if (Math.hypot(dx, dy) < 0.035) return;
+    const angle = Math.atan2(dx, dy);
+    const arm = 'arm' + side, bend = 'elbow' + side;
+    // Above shoulder height, crossing the vertical must not flip the arm down.
+    const lift = dy < 0 ? Math.PI / 2 : angle;
+    const target = api.camTrack.target;
+    target[arm] = F[arm].filter(clamp((lift - 0.14) / 1.15, -0.12, 1.18), dt);
+    seen.set(arm, now);
+    if (!tracked(wrist)) return;
+    const fx = (wrist.x - elbow.x) * scale, fy = wrist.y - elbow.y;
+    if (Math.hypot(fx, fy) < 0.025) return;
+    const diff = Math.atan2(fx * dy - fy * dx, fx * dx + fy * dy);
+    target[bend] = F[bend].filter(clamp(diff / 1.35, -0.8, 1), dt);
+    seen.set(bend, now);
   }
 
   function applyMediaPipe(faceRes, poseRes, dt) {
@@ -467,7 +496,7 @@
         t.az = F.az.filter(clamp(-Math.atan2(rEye.y - lEye.y, rEye.x - lEye.x) * (180 / Math.PI) * 1.1, -18, 18), dt);
       }
       const nose = lm[1];
-      if (!poseRes || !poseRes.landmarks || !poseRes.landmarks.length) {
+      if (!tracked(poseRes?.landmarks?.[0]?.[11]) || !tracked(poseRes?.landmarks?.[0]?.[12])) {
         seen.set('torso', performance.now());
         t.bx = F.bx.filter(clamp(-(nose.x - 0.5) * 2.4, -1, 1), dt);
         t.bz = F.bz.filter(t.bx * 0.5, dt);
@@ -507,46 +536,23 @@
     if (poseRes && poseRes.landmarks && poseRes.landmarks.length) {
       const p = poseRes.landmarks[0];
       const shL = p[11], shR = p[12], elL = p[13], elR = p[14], wrL = p[15], wrR = p[16];
-      seen.set('arms', performance.now());
-      if (shL && shR) {
+      const now = performance.now();
+      if (tracked(shL) && tracked(shR)) {
         seen.set('torso', performance.now());
         const shMidX = (shL.x + shR.x) * 0.5;
         t.bx = F.bx.filter(clamp(-(shMidX - 0.5) * 2.6, -1, 1), dt);
-        t.bz = F.bz.filter(clamp((shL.z - shR.z) * 2.2, -1, 1), dt);
+        t.bz = F.bz.filter(clamp(((shL.z ?? 0) - (shR.z ?? 0)) * 2.2, -1, 1), dt);
       }
-      // Compute mirrored arm elevation angle: user's right arm (12->14->16) drives screen-left arm (armL);
-      // user's left arm (11->13->15) drives screen-right arm (armR)!
-      const armAngles = (sh, el, wr, sideSign) => {
-        if (!sh || !el || (el.visibility !== undefined && el.visibility < 0.35)) return [0, 0];
-        // Upper arm vector from shoulder to elbow (x mirrored: -dx for mirrored screen!)
-        const ux = -(el.x - sh.x) * sideSign, uy = el.y - sh.y;
-        // Angle lifted outward from straight down (0, 1): 0 = hanging down, +PI/2 = horizontal, +PI = overhead!
-        const lift = Math.atan2(ux, Math.max(0.02, uy));
-        const armNorm = clamp((lift - 0.14) / 1.15, -0.25, 1.18);
-        let elbowNorm = 0;
-        if (wr && (wr.visibility === undefined || wr.visibility > 0.3)) {
-          const fx = -(wr.x - el.x) * sideSign, fy = wr.y - el.y;
-          const uAng = Math.atan2(ux, uy), fAng = Math.atan2(fx, fy);
-          let diff = fAng - uAng;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          elbowNorm = clamp(diff / 1.35, -0.8, 1.0);
-        }
-        return [armNorm, elbowNorm];
-      };
-      const [aL, eL] = armAngles(shR, elR, wrR, -1); // screen-left arm (user's right)
-      const [aR, eR] = armAngles(shL, elL, wrL, 1);  // screen-right arm (user's left)
-      t.armL = F.armL.filter(aL, dt);
-      t.armR = F.armR.filter(aR, dt);
-      t.elbowL = F.elbowL.filter(eL, dt);
-      t.elbowR = F.elbowR.filter(eR, dt);
+      // A facing person's anatomical left appears on the right of raw video.
+      trackArm('L', shL, elL, wrL, dt, now);
+      trackArm('R', shR, elR, wrR, dt, now);
 
       // Draw glowing cyan shoulder-elbow-wrist skeleton on PiP overlay!
       if (skelCtx) {
         skelCtx.strokeStyle = '#68f0ff';
         skelCtx.lineWidth = 2;
         const line = (a, b) => {
-          if (!a || !b || (a.visibility !== undefined && a.visibility < 0.3) || (b.visibility !== undefined && b.visibility < 0.3)) return;
+          if (!tracked(a) || !tracked(b)) return;
           skelCtx.beginPath();
           skelCtx.moveTo((1 - a.x) * sw, a.y * sh);
           skelCtx.lineTo((1 - b.x) * sw, b.y * sh);
@@ -555,7 +561,7 @@
         line(shL, shR); line(shL, elL); line(elL, wrL); line(shR, elR); line(elR, wrR);
         skelCtx.fillStyle = '#a8fbff';
         for (const pt of [shL, shR, elL, elR, wrL, wrR]) {
-          if (!pt || (pt.visibility !== undefined && pt.visibility < 0.3)) continue;
+          if (!tracked(pt)) continue;
           skelCtx.beginPath(); skelCtx.arc((1 - pt.x) * sw, pt.y * sh, 2.8, 0, Math.PI * 2); skelCtx.fill();
         }
       }

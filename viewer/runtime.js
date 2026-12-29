@@ -353,7 +353,9 @@
           let ax0 = x + cloth[p.armSide].x * cuff, ay0 = y;
           if (wEl > 0.001 && Math.abs(elbowVal) > 0.001) {
             const minBend = -0.24 - 0.76 * smooth(0, 0.5, armVal);
-            const ea = sign * clamp(elbowVal, minBend, 1) * 0.84 * wEl;
+            const bend = clamp(elbowVal, minBend, 1);
+            const flex = 0.84 + 0.68 * smooth(0.2, 0.86, armVal) * smooth(0, 0.6, bend);
+            const ea = sign * bend * flex * wEl;
             const edx = ax0 - elX, edy = ay0 - elY, ec = Math.cos(ea), es = Math.sin(ea);
             ax0 = elX + edx * ec - edy * es;
             ay0 = elY + edx * es + edy * ec;
@@ -527,19 +529,28 @@
   }
 
   // ---------------------------------------------------------------- motions
-  const MOTIONS = {
-    wave: {
-      dur: 2.8,
+  function waveMotion(side) {
+    const sign = side === 'R' ? 1 : -1;
+    return {
+      dur: 3.1,
       apply(u) {
-        const env = Math.pow(Math.sin(Math.PI * u), 0.5);
-        const wag = Math.sin(u * Math.PI * 6.5);
-        TG.armR = clamp((0.79 + wag * 0.065) * env, -1, 1.15);
-        TG.elbowR = clamp((0.69 + wag * 0.30) * env, -1, 1);
-        TG.armL = clamp(0.14 * env, -1, 1);
-        TG.az += (9.5 + wag * 2.2) * env; TG.ax -= 0.16 * env; TG.bx -= 0.16 * env;
-        TG.mForm += 0.8 * env; TG.cheek += 0.38 * env; TG.browY += 0.28 * env;
+        // Lift first, then wave. Let the forearm unfold before lowering the sleeve.
+        const lift = smooth(0, 0.24, u) * (1 - smooth(0.74, 1, u));
+        const bend = smooth(0.06, 0.30, u) * (1 - smooth(0.68, 0.95, u));
+        const beat = smooth(0.18, 0.33, u) * (1 - smooth(0.66, 0.79, u));
+        const wag = beat * Math.sin((u - 0.22) * Math.PI * 9);
+        const arm = 'arm' + side, elbow = 'elbow' + side;
+        TG[arm] += (0.93 - TG[arm]) * lift + 0.05 * wag;
+        TG[elbow] += (0.83 - TG[elbow]) * bend + 0.17 * wag;
+        TG.az += sign * (6 * lift + wag * 1.5);
+        TG.ax -= sign * 0.15 * lift; TG.bx -= sign * 0.13 * lift;
+        TG.mForm = Math.min(1, TG.mForm + 0.7 * lift); TG.cheek += 0.32 * lift;
       }
-    },
+    };
+  }
+  const MOTIONS = {
+    wave: waveMotion('R'),
+    waveLeft: waveMotion('L'),
     nod: { dur: 1.5, apply(u) { const e = Math.max(0, Math.sin(u * Math.PI * 4)) * (1 - u * 0.45); TG.ay -= 0.65 * e; TG.eby -= 0.25 * e; TG.mForm += 0.35 * e; } },
     tilt: { dur: 2.4, apply(u) { const e = Math.pow(Math.sin(Math.PI * u), 0.7); TG.az += 15 * e; TG.ax += 0.18 * e; TG.armL += 0.24 * e; TG.armR += 0.24 * e; TG.ebx += 0.3 * e; TG.mForm += 0.38 * e; TG.browY += 0.25 * e; } },
     breeze: { dur: 5.5, apply(u) { const e = Math.pow(Math.sin(Math.PI * u), 0.8); state.gust = 1.25 * e; TG.az += 4 * e; TG.armL += 0.22 * e; TG.armR -= 0.12 * e; TG.eyeL -= 0.12 * e; TG.eyeR -= 0.12 * e; TG.mForm += 0.4 * e; } },
@@ -879,7 +890,7 @@
   const GROUPS = [
     ['g_angle', [['ax', -1, 1], ['ay', -1, 1], ['az', -15, 15]]],
     ['g_face', [['eyeL', 0, 1.2], ['eyeR', 0, 1.2], ['ebx', -1, 1], ['eby', -1, 1], ['browY', -1, 1], ['browA', -1, 1], ['mOpen', 0, 1], ['mForm', -1, 1], ['cheek', 0, 1]]],
-    ['g_body', [['bx', -1, 1], ['bz', -1, 1], ['armL', -1, 1], ['armR', -1, 1], ['s:breath', 0, 2], ['s:physics', 0, 2], ['s:hair', 0, 2], ['s:wind', 0, 1.5]]],
+    ['g_body', [['bx', -1, 1], ['bz', -1, 1], ['armL', -0.12, 1.18], ['elbowL', -0.8, 1], ['armR', -0.12, 1.18], ['elbowR', -0.8, 1], ['s:breath', 0, 2], ['s:physics', 0, 2], ['s:hair', 0, 2], ['s:wind', 0, 1.5]]],
   ];
   const rows = [];
   function buildPanel() {

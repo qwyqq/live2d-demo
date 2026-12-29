@@ -187,6 +187,7 @@
   </section>
   <section class="group panel"><h2 data-i18n="sec_motion"></h2>
     <div id="motions" class="list">
+      <button data-motion="waveLeft" data-i18n="mo_waveLeft"></button>
       <button data-motion="wave" data-i18n="mo_wave"></button>
       <button data-motion="nod" data-i18n="mo_nod"></button>
       <button data-motion="tilt" data-i18n="mo_tilt"></button>
@@ -244,7 +245,7 @@
     acc_catears: '猫耳发箍', acc_headphones: '赛博耳机', acc_glasses: '金丝眼镜',
     hair_orig: '星夜紫', hair_sakura: '樱花粉', hair_ice: '冰晶蓝', hair_silver: '月光银', hair_crimson: '绯红魔女',
     expr_normal: '平常', expr_smile: '微笑', expr_tsun: '傲娇', expr_shy: '害羞', expr_wink: '眨眼', expr_surprised: '惊讶', expr_angry: '生气', expr_sleepy: '困了',
-    mo_nod: '点头', mo_tilt: '歪头', mo_wave: '挥手打招呼', mo_talk: '说话', mo_breeze: '微风', mo_hop: '跳一下',
+    mo_nod: '点头', mo_tilt: '歪头', mo_waveLeft: '左手打招呼', mo_wave: '右手打招呼', p_elbowL: '左肘 弯曲', p_elbowR: '右肘 弯曲', mo_talk: '说话', mo_breeze: '微风', mo_hop: '跳一下',
     tb_follow: '鼠标跟随', tb_cam: '摄像头动捕', tb_mic: '麦克风口型', tb_blink: '自动眨眼', tb_breath: '呼吸', tb_physics: '物理', tb_fx: '粒子特效', tb_wire: '网格', tb_layers: '图层拆解', tb_snap: '拍照', tb_closeup: '半身特写', tb_fullbody: '全身视图', tb_view: '重置视角', tb_bg: '背景',
     bg_dark: '深色', bg_studio: '浅色', bg_green: '绿幕', bg_clear: '透明',
     g_angle: '头·脸角度 (ANGLE)', g_face: '眼·表情 (EYES & FACE)', g_body: '身体·物理 (BODY & PHYSICS)', g_parts: '部件图层 (PARTS)',
@@ -267,7 +268,7 @@
     acc_catears: 'Cat Ears', acc_headphones: 'Headphones', acc_glasses: 'Glasses',
     hair_orig: 'Midnight', hair_sakura: 'Sakura', hair_ice: 'Ice Blue', hair_silver: 'Silver', hair_crimson: 'Crimson',
     expr_normal: 'Neutral', expr_smile: 'Smile', expr_tsun: 'Pouty', expr_shy: 'Shy', expr_wink: 'Wink', expr_surprised: 'Surprised', expr_angry: 'Angry', expr_sleepy: 'Sleepy',
-    mo_nod: 'Nod', mo_tilt: 'Head tilt', mo_wave: 'Wave hello', mo_talk: 'Chat', mo_breeze: 'Breeze', mo_hop: 'Hop',
+    mo_nod: 'Nod', mo_tilt: 'Head tilt', mo_waveLeft: 'Wave left', mo_wave: 'Wave right', p_elbowL: 'Left elbow', p_elbowR: 'Right elbow', mo_talk: 'Chat', mo_breeze: 'Breeze', mo_hop: 'Hop',
     tb_follow: 'Follow', tb_cam: 'Webcam Track', tb_mic: 'Mic Lip-Sync', tb_blink: 'Blink', tb_breath: 'Breath', tb_physics: 'Physics', tb_fx: 'FX', tb_wire: 'Mesh', tb_layers: 'Layers', tb_snap: 'Photo', tb_closeup: 'Bust-Up', tb_fullbody: 'Full Body', tb_view: 'Reset View', tb_bg: 'BG',
     bg_dark: 'Dark', bg_studio: 'Light', bg_green: 'Green', bg_clear: 'Clear',
     g_angle: 'Head & face angle (ANGLE)', g_face: 'Eyes & face (EYES & FACE)', g_body: 'Body & physics (BODY & PHYSICS)', g_parts: 'Part layers (PARTS)',
@@ -290,7 +291,7 @@
     acc_catears: '猫耳', acc_headphones: 'ヘッドホン', acc_glasses: '丸メガネ',
     hair_orig: '星夜紫', hair_sakura: '桜ピンク', hair_ice: 'アイスブルー', hair_silver: '月光銀', hair_crimson: '深紅',
     expr_normal: '通常', expr_smile: '笑顔', expr_tsun: 'ツン', expr_shy: '照れ', expr_wink: 'ウィンク', expr_surprised: '驚き', expr_angry: '怒り', expr_sleepy: 'おやすみ',
-    mo_nod: 'うなずき', mo_tilt: '首かしげ', mo_wave: '手を振る', mo_talk: 'おしゃべり', mo_breeze: 'そよ風', mo_hop: 'ぴょん',
+    mo_nod: 'うなずき', mo_tilt: '首かしげ', mo_waveLeft: '左手を振る', mo_wave: '右手を振る', p_elbowL: '左ひじ', p_elbowR: '右ひじ', mo_talk: 'おしゃべり', mo_breeze: 'そよ風', mo_hop: 'ぴょん',
     tb_follow: 'マウス追従', tb_cam: 'カメラ追跡', tb_mic: 'マイク口パク', tb_blink: 'まばたき', tb_breath: '呼吸', tb_physics: '物理', tb_fx: 'エフェクト', tb_wire: 'メッシュ', tb_layers: 'レイヤー分解', tb_snap: '撮影', tb_closeup: 'バストアップ', tb_fullbody: '全身表示', tb_view: '視点リセット', tb_bg: '背景',
     bg_dark: 'ダーク', bg_studio: 'ライト', bg_green: 'グリーン', bg_clear: '透明',
     g_angle: '頭・顔角度 (ANGLE)', g_face: '目・表情 (EYES & FACE)', g_body: '体・物理 (BODY & PHYSICS)', g_parts: 'パーツレイヤー (PARTS)',
@@ -664,7 +665,9 @@
           let ax0 = x + cloth[p.armSide].x * cuff, ay0 = y;
           if (wEl > 0.001 && Math.abs(elbowVal) > 0.001) {
             const minBend = -0.24 - 0.76 * smooth(0, 0.5, armVal);
-            const ea = sign * clamp(elbowVal, minBend, 1) * 0.84 * wEl;
+            const bend = clamp(elbowVal, minBend, 1);
+            const flex = 0.84 + 0.68 * smooth(0.2, 0.86, armVal) * smooth(0, 0.6, bend);
+            const ea = sign * bend * flex * wEl;
             const edx = ax0 - elX, edy = ay0 - elY, ec = Math.cos(ea), es = Math.sin(ea);
             ax0 = elX + edx * ec - edy * es;
             ay0 = elY + edx * es + edy * ec;
@@ -838,19 +841,28 @@
   }
 
   // ---------------------------------------------------------------- motions
-  const MOTIONS = {
-    wave: {
-      dur: 2.8,
+  function waveMotion(side) {
+    const sign = side === 'R' ? 1 : -1;
+    return {
+      dur: 3.1,
       apply(u) {
-        const env = Math.pow(Math.sin(Math.PI * u), 0.5);
-        const wag = Math.sin(u * Math.PI * 6.5);
-        TG.armR = clamp((0.79 + wag * 0.065) * env, -1, 1.15);
-        TG.elbowR = clamp((0.69 + wag * 0.30) * env, -1, 1);
-        TG.armL = clamp(0.14 * env, -1, 1);
-        TG.az += (9.5 + wag * 2.2) * env; TG.ax -= 0.16 * env; TG.bx -= 0.16 * env;
-        TG.mForm += 0.8 * env; TG.cheek += 0.38 * env; TG.browY += 0.28 * env;
+        // Lift first, then wave. Let the forearm unfold before lowering the sleeve.
+        const lift = smooth(0, 0.24, u) * (1 - smooth(0.74, 1, u));
+        const bend = smooth(0.06, 0.30, u) * (1 - smooth(0.68, 0.95, u));
+        const beat = smooth(0.18, 0.33, u) * (1 - smooth(0.66, 0.79, u));
+        const wag = beat * Math.sin((u - 0.22) * Math.PI * 9);
+        const arm = 'arm' + side, elbow = 'elbow' + side;
+        TG[arm] += (0.93 - TG[arm]) * lift + 0.05 * wag;
+        TG[elbow] += (0.83 - TG[elbow]) * bend + 0.17 * wag;
+        TG.az += sign * (6 * lift + wag * 1.5);
+        TG.ax -= sign * 0.15 * lift; TG.bx -= sign * 0.13 * lift;
+        TG.mForm = Math.min(1, TG.mForm + 0.7 * lift); TG.cheek += 0.32 * lift;
       }
-    },
+    };
+  }
+  const MOTIONS = {
+    wave: waveMotion('R'),
+    waveLeft: waveMotion('L'),
     nod: { dur: 1.5, apply(u) { const e = Math.max(0, Math.sin(u * Math.PI * 4)) * (1 - u * 0.45); TG.ay -= 0.65 * e; TG.eby -= 0.25 * e; TG.mForm += 0.35 * e; } },
     tilt: { dur: 2.4, apply(u) { const e = Math.pow(Math.sin(Math.PI * u), 0.7); TG.az += 15 * e; TG.ax += 0.18 * e; TG.armL += 0.24 * e; TG.armR += 0.24 * e; TG.ebx += 0.3 * e; TG.mForm += 0.38 * e; TG.browY += 0.25 * e; } },
     breeze: { dur: 5.5, apply(u) { const e = Math.pow(Math.sin(Math.PI * u), 0.8); state.gust = 1.25 * e; TG.az += 4 * e; TG.armL += 0.22 * e; TG.armR -= 0.12 * e; TG.eyeL -= 0.12 * e; TG.eyeR -= 0.12 * e; TG.mForm += 0.4 * e; } },
@@ -1190,7 +1202,7 @@
   const GROUPS = [
     ['g_angle', [['ax', -1, 1], ['ay', -1, 1], ['az', -15, 15]]],
     ['g_face', [['eyeL', 0, 1.2], ['eyeR', 0, 1.2], ['ebx', -1, 1], ['eby', -1, 1], ['browY', -1, 1], ['browA', -1, 1], ['mOpen', 0, 1], ['mForm', -1, 1], ['cheek', 0, 1]]],
-    ['g_body', [['bx', -1, 1], ['bz', -1, 1], ['armL', -1, 1], ['armR', -1, 1], ['s:breath', 0, 2], ['s:physics', 0, 2], ['s:hair', 0, 2], ['s:wind', 0, 1.5]]],
+    ['g_body', [['bx', -1, 1], ['bz', -1, 1], ['armL', -0.12, 1.18], ['elbowL', -0.8, 1], ['armR', -0.12, 1.18], ['elbowR', -0.8, 1], ['s:breath', 0, 2], ['s:physics', 0, 2], ['s:hair', 0, 2], ['s:wind', 0, 1.5]]],
   ];
   const rows = [];
   function buildPanel() {
@@ -1777,7 +1789,7 @@
     face: ['ax','ay','az','ebx','eby','mOpen'],
     expression: ['eyeL','eyeR','mForm','browY','browA'],
     torso: ['bx','bz'],
-    arms: ['armL','armR','elbowL','elbowR'],
+    armL: ['armL'], armR: ['armR'], elbowL: ['elbowL'], elbowR: ['elbowR'],
   };
   const seen = new Map();
   function releaseMissing(now) {
@@ -1870,13 +1882,42 @@
       api.camTrack.hasEyes = false;
     }
     // Skin-blob height in left/right outer thirds holds arm up steadily when raised!
-    seen.set('arms', performance.now());
+    const now = performance.now();
+    for (const key of ['armL','armR','elbowL','elbowR']) seen.set(key, now);
     const rawArmL = lSkinCnt > 14 ? clamp((lSkinY / lSkinCnt) * 1.45 - 0.15, 0, 1.1) : 0;
     const rawArmR = rSkinCnt > 14 ? clamp((rSkinY / rSkinCnt) * 1.45 - 0.15, 0, 1.1) : 0;
     t.armL = F.armL.filter(rawArmL, dt);
     t.armR = F.armR.filter(rawArmR, dt);
     t.elbowL = F.elbowL.filter(rawArmL * 0.45, dt);
     t.elbowR = F.elbowR.filter(rawArmR * 0.45, dt);
+  }
+
+  function tracked(pt) {
+    return pt && Number.isFinite(pt.x) && Number.isFinite(pt.y) &&
+      (pt.visibility ?? 1) >= 0.4 && (pt.presence ?? 1) >= 0.4;
+  }
+
+  // Video is mirrored in CSS only. Measure in image-height units so that
+  // changing camera aspect ratio doesn't change the inferred joint angle.
+  function trackArm(side, shoulder, elbow, wrist, dt, now) {
+    if (!tracked(shoulder) || !tracked(elbow)) return;
+    const aspect = camVid.videoHeight && camVid.videoWidth ? camVid.videoWidth / camVid.videoHeight : 4 / 3;
+    const scale = side === 'L' ? aspect : -aspect;
+    const dx = (elbow.x - shoulder.x) * scale, dy = elbow.y - shoulder.y;
+    if (Math.hypot(dx, dy) < 0.035) return;
+    const angle = Math.atan2(dx, dy);
+    const arm = 'arm' + side, bend = 'elbow' + side;
+    // Above shoulder height, crossing the vertical must not flip the arm down.
+    const lift = dy < 0 ? Math.PI / 2 : angle;
+    const target = api.camTrack.target;
+    target[arm] = F[arm].filter(clamp((lift - 0.14) / 1.15, -0.12, 1.18), dt);
+    seen.set(arm, now);
+    if (!tracked(wrist)) return;
+    const fx = (wrist.x - elbow.x) * scale, fy = wrist.y - elbow.y;
+    if (Math.hypot(fx, fy) < 0.025) return;
+    const diff = Math.atan2(fx * dy - fy * dx, fx * dx + fy * dy);
+    target[bend] = F[bend].filter(clamp(diff / 1.35, -0.8, 1), dt);
+    seen.set(bend, now);
   }
 
   function applyMediaPipe(faceRes, poseRes, dt) {
@@ -1908,7 +1949,7 @@
         t.az = F.az.filter(clamp(-Math.atan2(rEye.y - lEye.y, rEye.x - lEye.x) * (180 / Math.PI) * 1.1, -18, 18), dt);
       }
       const nose = lm[1];
-      if (!poseRes || !poseRes.landmarks || !poseRes.landmarks.length) {
+      if (!tracked(poseRes?.landmarks?.[0]?.[11]) || !tracked(poseRes?.landmarks?.[0]?.[12])) {
         seen.set('torso', performance.now());
         t.bx = F.bx.filter(clamp(-(nose.x - 0.5) * 2.4, -1, 1), dt);
         t.bz = F.bz.filter(t.bx * 0.5, dt);
@@ -1948,46 +1989,23 @@
     if (poseRes && poseRes.landmarks && poseRes.landmarks.length) {
       const p = poseRes.landmarks[0];
       const shL = p[11], shR = p[12], elL = p[13], elR = p[14], wrL = p[15], wrR = p[16];
-      seen.set('arms', performance.now());
-      if (shL && shR) {
+      const now = performance.now();
+      if (tracked(shL) && tracked(shR)) {
         seen.set('torso', performance.now());
         const shMidX = (shL.x + shR.x) * 0.5;
         t.bx = F.bx.filter(clamp(-(shMidX - 0.5) * 2.6, -1, 1), dt);
-        t.bz = F.bz.filter(clamp((shL.z - shR.z) * 2.2, -1, 1), dt);
+        t.bz = F.bz.filter(clamp(((shL.z ?? 0) - (shR.z ?? 0)) * 2.2, -1, 1), dt);
       }
-      // Compute mirrored arm elevation angle: user's right arm (12->14->16) drives screen-left arm (armL);
-      // user's left arm (11->13->15) drives screen-right arm (armR)!
-      const armAngles = (sh, el, wr, sideSign) => {
-        if (!sh || !el || (el.visibility !== undefined && el.visibility < 0.35)) return [0, 0];
-        // Upper arm vector from shoulder to elbow (x mirrored: -dx for mirrored screen!)
-        const ux = -(el.x - sh.x) * sideSign, uy = el.y - sh.y;
-        // Angle lifted outward from straight down (0, 1): 0 = hanging down, +PI/2 = horizontal, +PI = overhead!
-        const lift = Math.atan2(ux, Math.max(0.02, uy));
-        const armNorm = clamp((lift - 0.14) / 1.15, -0.25, 1.18);
-        let elbowNorm = 0;
-        if (wr && (wr.visibility === undefined || wr.visibility > 0.3)) {
-          const fx = -(wr.x - el.x) * sideSign, fy = wr.y - el.y;
-          const uAng = Math.atan2(ux, uy), fAng = Math.atan2(fx, fy);
-          let diff = fAng - uAng;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          elbowNorm = clamp(diff / 1.35, -0.8, 1.0);
-        }
-        return [armNorm, elbowNorm];
-      };
-      const [aL, eL] = armAngles(shR, elR, wrR, -1); // screen-left arm (user's right)
-      const [aR, eR] = armAngles(shL, elL, wrL, 1);  // screen-right arm (user's left)
-      t.armL = F.armL.filter(aL, dt);
-      t.armR = F.armR.filter(aR, dt);
-      t.elbowL = F.elbowL.filter(eL, dt);
-      t.elbowR = F.elbowR.filter(eR, dt);
+      // A facing person's anatomical left appears on the right of raw video.
+      trackArm('L', shL, elL, wrL, dt, now);
+      trackArm('R', shR, elR, wrR, dt, now);
 
       // Draw glowing cyan shoulder-elbow-wrist skeleton on PiP overlay!
       if (skelCtx) {
         skelCtx.strokeStyle = '#68f0ff';
         skelCtx.lineWidth = 2;
         const line = (a, b) => {
-          if (!a || !b || (a.visibility !== undefined && a.visibility < 0.3) || (b.visibility !== undefined && b.visibility < 0.3)) return;
+          if (!tracked(a) || !tracked(b)) return;
           skelCtx.beginPath();
           skelCtx.moveTo((1 - a.x) * sw, a.y * sh);
           skelCtx.lineTo((1 - b.x) * sw, b.y * sh);
@@ -1996,7 +2014,7 @@
         line(shL, shR); line(shL, elL); line(elL, wrL); line(shR, elR); line(elR, wrR);
         skelCtx.fillStyle = '#a8fbff';
         for (const pt of [shL, shR, elL, elR, wrL, wrR]) {
-          if (!pt || (pt.visibility !== undefined && pt.visibility < 0.3)) continue;
+          if (!tracked(pt)) continue;
           skelCtx.beginPath(); skelCtx.arc((1 - pt.x) * sw, pt.y * sh, 2.8, 0, Math.PI * 2); skelCtx.fill();
         }
       }

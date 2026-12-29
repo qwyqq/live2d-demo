@@ -17,7 +17,13 @@ const fs=require('node:fs');
     const x=h.x+h.w/2,y=h.y+h.h/2+165;
     await page.mouse.move(x,y);
     await page.mouse.down();
-    await page.mouse.move(x+85,y+8);
+    // Keep move and release inside the same task, within the 100 ms flick window.
+    await page.evaluate(({x,y})=>{
+      const opts={pointerId:1,isPrimary:true,clientX:x+85,clientY:y+8,bubbles:true};
+      const canvas=document.getElementById('stage');
+      canvas.dispatchEvent(new PointerEvent('pointermove',{...opts,buttons:1}));
+      canvas.dispatchEvent(new PointerEvent('pointerup',opts));
+    },{x,y});
     await page.mouse.up();
     const bounce=await run(()=>{
       const a=live2d;
