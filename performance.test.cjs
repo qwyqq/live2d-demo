@@ -1,15 +1,14 @@
-const {chromium}=require('playwright-core');
-const {pathToFileURL}=require('node:url');
+const launchBrowser = require('./test-browser.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 (async()=>{
-  const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-gpu-compositing']});
+  const browser=await launchBrowser();
   try {
     fs.mkdirSync('debug',{recursive:true});
     const page=await browser.newPage({viewport:{width:1440,height:900}});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(pathToFileURL('index.html').href+'?lang=zh');
+    await launchBrowser.openDemo(page);
     await page.waitForFunction(()=>window.live2d?.ready,null,{timeout:8000});
     const run=fn=>page.evaluate(fn);
     await run(()=>{ live2d.frozen=true;live2d.settle(1); });
@@ -35,10 +34,11 @@ const fs=require('node:fs');
       const a=live2d, actions=[];
       for(let i=0;i<3;i++){a.pat();a.settle(.6);actions.push(a.state.reactExpr)}
       a.reset();a.settle(10.6); actions.push(a.state.idleAction,a.state.fpsLimit);
-      for(let i=0;i<2;i++){a.settle(12);actions.push(a.state.idleAction)}
+      // Four 3.4 s actions start at 9, 20, 31 and 42 seconds.
+      for(let i=0;i<3;i++){a.settle(11);actions.push(a.state.idleAction)}
       return actions;
     });
-    assert.deepEqual(states,['smile','smile','shy','look',30,'yawn','stretch']);
+    assert.deepEqual(states,['smile','smile','shy','look',30,'seek','yawn','stretch']);
     await page.mouse.move(640,315);
     assert.equal(await run(()=>live2d.state.fpsLimit),60);
     await run(()=>{const a=live2d;a.reset();a.state.panX=a.state.panY=0;a.setMode('idle');a.state.closeup=true;a.setAuto({blink:false});a.settle(1.5)});

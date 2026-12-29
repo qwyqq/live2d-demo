@@ -1,14 +1,13 @@
-const { chromium } = require('playwright-core');
+const launchBrowser = require('./test-browser.cjs');
 const assert = require('node:assert/strict');
-const { pathToFileURL } = require('node:url');
 const fs = require('node:fs');
 (async () => {
-  const browser = await chromium.launch({channel:'chrome', args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-gpu-compositing']});
+  const browser = await launchBrowser();
   try {
     const page = await browser.newPage({viewport:{width:1280,height:800}});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    await page.goto(pathToFileURL('index.html').href+'?lang=zh');
+    await launchBrowser.openDemo(page);
     await page.waitForFunction(()=>window.live2d?.ready,null,{timeout:8000});
     fs.mkdirSync('debug',{recursive:true});
     await page.evaluate(()=>{

@@ -255,9 +255,12 @@
       if (j === rows - 1) lines.push(c, d);
     }
     const mk = (data, usage) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, usage); return b; };
-    p.n = n; p.rest = rest; p.pos = new Float32Array(n * 2); p.alpha = new Float32Array(n).fill(1); p.muv = new Float32Array(n * 2);
+    p.n = n; p.rest = rest; p.pos = new Float32Array(n * 2); p.alpha = new Float32Array(n).fill(1); p.muv = p.role === 'iris' ? new Float32Array(n * 2) : null;
+    // All other roles keep the opaque vertex weights uploaded at creation.
+    p.dynamicAlpha = ['eye_white', 'iris', 'eyes_closed', 'mouth_closed', 'mouth_open'].includes(p.role);
     p.bPos = mk(p.pos, gl.DYNAMIC_DRAW); p.bUV = mk(uv, gl.STATIC_DRAW); p.bRest = mk(rest, gl.STATIC_DRAW);
-    p.bA = mk(p.alpha, gl.DYNAMIC_DRAW); p.bMUV = mk(p.muv, gl.DYNAMIC_DRAW);
+    p.bA = mk(p.alpha, p.dynamicAlpha ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+    if (p.muv) p.bMUV = mk(p.muv, gl.DYNAMIC_DRAW);
     p.bTri = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.bTri); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(tri), gl.STATIC_DRAW);
     p.nTri = tri.length;
     p.bLine = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.bLine); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(lines), gl.STATIC_DRAW);
@@ -321,7 +324,6 @@
     const role = p.role, depth = p.depth ?? DEPTH[role] ?? 0;
     for (let k = 0; k < n; k++) {
       let x = R[2 * k], y = R[2 * k + 1];
-      A[k] = 1;
       switch (role) {
         case 'body': {
           // Feather displacement back to zero at the waistband and the legs.
@@ -429,7 +431,7 @@
         }
         default: break;
       }
-      if (state.explode > 0.02) A[k] += (1 - A[k]) * state.explode;
+      if (p.dynamicAlpha && state.explode > 0.02) A[k] += (1 - A[k]) * state.explode;
       headXform(x, y, depth, o, role === 'back_hair' || role === 'front_hair' || role === 'hair_tail' || role === 'side_lock');
       out[2 * k] = o[0]; out[2 * k + 1] = o[1];
     }
@@ -492,18 +494,20 @@
     const k = i - (n - 1) / 2, f = Math.min(1, 11 / n);
     return [k * W * 0.17 * f * state.explode, -k * H * 0.075 * f * state.explode];
   }
+  function upload(buffer, data) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
+  }
   function drawPart(p, i, n, alphaMul) {
     const [dx, dy] = explodeOffset(i, n);
-    gl.useProgram(prog);
+    if (state.wire) gl.useProgram(prog);
     gl.uniform4fv(uni.uView, viewFor(dx, dy));
-    gl.bindBuffer(gl.ARRAY_BUFFER, p.bPos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p.pos);
-    gl.bindBuffer(gl.ARRAY_BUFFER, p.bA); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p.alpha);
     bindAttr(loc.aPos, p.bPos, 2); bindAttr(loc.aUV, p.bUV, 2); bindAttr(loc.aRest, p.bRest, 2); bindAttr(loc.aA, p.bA, 1);
     const useMask = p.role === 'iris' && eyeWhitePart && eyeWhitePart.visible && state.explode < 0.05;
-    if (p.role === 'iris') { gl.bindBuffer(gl.ARRAY_BUFFER, p.bMUV); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p.muv); }
+    if (useMask) upload(p.bMUV, p.muv);
     bindAttr(loc.aMUV, p.role === 'iris' ? p.bMUV : p.bUV, 2);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, p.tex); gl.uniform1i(uni.uTex, 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, useMask ? eyeWhitePart.tex : p.tex); gl.uniform1i(uni.uMask, 1);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, p.tex);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, useMask ? eyeWhitePart.tex : p.tex);
     if (useMask) {
       const l = center(L.irisL || L.eyeL), r = center(L.irisR || L.eyeR);
       gl.uniform4f(uni.uIris, l.x, l.y, r.x, r.y);
@@ -513,10 +517,9 @@
     gl.uniform1f(uni.uUseMask, useMask ? 1 : 0);
     gl.uniform1f(uni.uAlpha, alphaMul);
     gl.uniform1f(uni.uBlush, p.role === 'head_base' ? P.cheek : 0);
-    gl.uniform4fv(uni.uCheek, cheek); gl.uniform1f(uni.uCheekR, cheekR);
     gl.uniform3fv(uni.uTint, ROLE_COLOR[p.role] || [1, 1, 1]); gl.uniform1f(uni.uTintAmt, 0);
     const isHair = p.role === 'front_hair' || p.role === 'hair_tail' || p.role === 'back_hair' || p.role === 'side_lock';
-    gl.uniform3fv(uni.uHairTint, hairTintCur); gl.uniform1f(uni.uHairAmt, isHair ? hairAmtCur : 0);
+    gl.uniform1f(uni.uHairAmt, isHair ? hairAmtCur : 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.bTri);
     gl.drawElements(gl.TRIANGLES, p.nTri, gl.UNSIGNED_SHORT, 0);
     if (state.wire) {
@@ -792,7 +795,18 @@
     computeView();
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     const n = parts.length;
-    parts.forEach((p, i) => { if (!p.visible) return; deform(p); drawPart(p, i, n, 1); });
+    gl.useProgram(prog);
+    gl.uniform1i(uni.uTex, 0); gl.uniform1i(uni.uMask, 1);
+    gl.uniform4fv(uni.uCheek, cheek); gl.uniform1f(uni.uCheekR, cheekR);
+    gl.uniform3fv(uni.uHairTint, hairTintCur);
+    parts.forEach((p, i) => {
+      if (!p.visible) return;
+      deform(p);
+      // The second pass for brows reuses the same geometry.
+      upload(p.bPos, p.pos);
+      if (p.dynamicAlpha) upload(p.bA, p.alpha);
+      drawPart(p, i, n, 1);
+    });
     // anime convention: brows read through the bangs
     const brows = parts.find((p) => p.role === 'brows');
     const fh = parts.find((p) => p.role === 'front_hair');
