@@ -88,14 +88,15 @@
   // Head-pat gesture detection
   let patLastX = null, patDir = 0, patCount = 0, patDecay = 0, patCooldown = 0;
   window.addEventListener('pointermove', (e) => {
-    if (!api.ready || api.state.explode > 0.1) return;
+    if (!api.ready || api.state.explode > 0.1 || e.target.id !== 'stage' ||
+        (api.dragging && api.dragging !== 'head')) { patLastX = null; patCount = patDir = 0; return; }
     const hb = api.headBox();
     const inCrown = e.clientX >= hb.x + hb.w * 0.15 && e.clientX <= hb.x + hb.w * 0.85 &&
                     e.clientY >= hb.y - 10 && e.clientY <= hb.y + hb.h * 0.36;
-    if (!inCrown) { patLastX = null; return; }
+    if (!inCrown) { patLastX = null; patDir = patCount = 0; return; }
     if (patLastX !== null) {
       const dx = e.clientX - patLastX;
-      if (Math.abs(dx) > 10) {
+      if (Math.abs(dx) > Math.max(6, hb.w * 0.055)) {
         const d = dx > 0 ? 1 : -1;
         if (patDir && d !== patDir) {
           patCount++;
@@ -103,9 +104,7 @@
           if (patCount >= 2 && patCooldown <= 0) {
             patCount = 0;
             patCooldown = 1.6;
-            api.react('smile', 1.6);
-            api.hop(0.24);
-            burstHead('heart', 7);
+            api.pat();
           }
         }
         patDir = d;
@@ -232,7 +231,9 @@
   // ---------------------------------------------------------------- Mic Lip-Sync
   let micStream = null, micCtx = null, micAnalyser = null, micData = null, micRaf = 0;
   const btnMic = $('#btn-mic');
+  let micSession = null;
   function stopMic() {
+    micSession = null;
     cancelAnimationFrame(micRaf);
     if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
     if (micCtx) { micCtx.close().catch(() => {}); micCtx = null; }
@@ -240,13 +241,21 @@
     if (btnMic) btnMic.setAttribute('aria-pressed', 'false');
   }
   async function startMic() {
+    if (micSession) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       const isFile = location.protocol === 'file:';
       showToast(isFile ? '直接双击 file:// 被浏览器禁止调用麦克风，请用 localhost 或 HTTPS 打开' : tStr('mic_denied'), 4200);
       return;
     }
+    const session = micSession = {};
+    btnMic?.setAttribute('aria-pressed', 'true');
     try {
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const input = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (micSession !== session) { input.getTracks().forEach(track => track.stop()); return; }
+      micStream = input;
+      input.getTracks().forEach(track => track.addEventListener("ended", () => {
+        if (micSession === session) stopMic();
+      }, { once: true }));
       micCtx = new (window.AudioContext || window.webkitAudioContext)();
       const src = micCtx.createMediaStreamSource(micStream);
       micAnalyser = micCtx.createAnalyser(); micAnalyser.fftSize = 256;
@@ -266,10 +275,11 @@
       };
       loop();
     } catch (err) {
+      if (micSession !== session) return;
       stopMic(); showToast(tStr('mic_denied'));
     }
   }
-  if (btnMic) btnMic.addEventListener('click', () => { if (micStream) stopMic(); else startMic(); });
+  if (btnMic) btnMic.addEventListener('click', () => { if (micSession) stopMic(); else startMic(); });
 
   // ---------------------------------------------------------------- Webcam AI Face + Upper-Body Pose Tracking
   const btnCam = $('#btn-cam');
@@ -295,7 +305,29 @@
     mOpen: makeOneEuro(3.2, 0.22), mForm: makeOneEuro(2.0, 0.10),
   };
 
+  // Hold brief occlusions, then release only the missing inputs to runtime springs.
+  const groups = {
+    face: ['ax','ay','az','ebx','eby','mOpen'],
+    expression: ['eyeL','eyeR','mForm','browY','browA'],
+    torso: ['bx','bz'],
+    arms: ['armL','armR','elbowL','elbowR'],
+  };
+  const seen = new Map();
+  function releaseMissing(now) {
+    for (const [group, time] of seen) {
+      if (now - time < 250) continue;
+      for (const key of groups[group]) {
+        delete api.camTrack.target[key];
+        F[key]?.reset();
+      }
+      if (group === 'expression') api.camTrack.hasEyes = false;
+      seen.delete(group);
+    }
+  }
+
+  let camSession = null;
   function stopCam() {
+    camSession = null;
     cancelAnimationFrame(camRaf);
     if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
     if (camVid) camVid.srcObject = null;
@@ -305,6 +337,7 @@
     api.camTrack.active = false;
     api.camTrack.hasEyes = false;
     api.camTrack.target = {};
+    seen.clear();
     prevGray = null; baseSamples = 0;
     Object.values(F).forEach((f) => f.reset());
   }
@@ -344,6 +377,7 @@
     prevGray = gray;
     const t = api.camTrack.target;
     if (sw > 40) {
+      seen.set('face', performance.now()).set('torso', performance.now());
       const cx = (sx / sw) / 64, cy = (sy / sw) / 48;
       if (baseSamples < 14) {
         baseCx = (baseCx * baseSamples + cx) / (baseSamples + 1);
@@ -369,6 +403,7 @@
       api.camTrack.hasEyes = false;
     }
     // Skin-blob height in left/right outer thirds holds arm up steadily when raised!
+    seen.set('arms', performance.now());
     const rawArmL = lSkinCnt > 14 ? clamp((lSkinY / lSkinCnt) * 1.45 - 0.15, 0, 1.1) : 0;
     const rawArmR = rSkinCnt > 14 ? clamp((rSkinY / rSkinCnt) * 1.45 - 0.15, 0, 1.1) : 0;
     t.armL = F.armL.filter(rawArmL, dt);
@@ -384,6 +419,7 @@
 
     // 1. Face landmarks & 52 blendshapes (One-Euro filtered for silky smooth head!)
     if (faceRes && faceRes.faceLandmarks && faceRes.faceLandmarks.length) {
+      seen.set('face', performance.now()).set('expression', performance.now());
       const lm = faceRes.faceLandmarks[0];
       const bs = {};
       if (faceRes.faceBlendshapes && faceRes.faceBlendshapes[0]) {
@@ -406,6 +442,7 @@
       }
       const nose = lm[1];
       if (!poseRes || !poseRes.landmarks || !poseRes.landmarks.length) {
+        seen.set('torso', performance.now());
         t.bx = F.bx.filter(clamp(-(nose.x - 0.5) * 2.4, -1, 1), dt);
         t.bz = F.bz.filter(t.bx * 0.5, dt);
       }
@@ -444,7 +481,9 @@
     if (poseRes && poseRes.landmarks && poseRes.landmarks.length) {
       const p = poseRes.landmarks[0];
       const shL = p[11], shR = p[12], elL = p[13], elR = p[14], wrL = p[15], wrR = p[16];
+      seen.set('arms', performance.now());
       if (shL && shR) {
+        seen.set('torso', performance.now());
         const shMidX = (shL.x + shR.x) * 0.5;
         t.bx = F.bx.filter(clamp(-(shMidX - 0.5) * 2.6, -1, 1), dt);
         t.bz = F.bz.filter(clamp((shL.z - shR.z) * 2.2, -1, 1), dt);
@@ -534,19 +573,28 @@
   }
 
   async function startCam() {
+    if (camSession) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       const isFile = location.protocol === 'file:';
       showToast(isFile ? '直接双击 file:// 被浏览器禁止调用摄像头，请用 localhost 或 HTTPS 打开' : tStr('cam_denied'), 4200);
       return;
     }
     showToast(tStr('cam_loading'));
+    const session = camSession = {};
+    btnCam?.setAttribute('aria-pressed', 'true');
     try {
-      camStream = await navigator.mediaDevices.getUserMedia({
+      const input = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: 'user' },
         audio: false,
       });
+      if (camSession !== session) { input.getTracks().forEach(track => track.stop()); return; }
+      camStream = input;
+      input.getTracks().forEach(track => track.addEventListener("ended", () => {
+        if (camSession === session) stopCam();
+      }, { once: true }));
       camVid.srcObject = camStream;
       await camVid.play();
+      if (camSession !== session) return;
       camBox.hidden = false;
       if (btnCam) btnCam.setAttribute('aria-pressed', 'true');
       camStatus.textContent = faceLandmarker ? tStr('cam_ai') : tStr('cam_offline');
@@ -573,10 +621,12 @@
           lastTrackMs = now;
           runOfflineTracker(dt);
         }
+        releaseMissing(now);
         camRaf = requestAnimationFrame(loop);
       };
       loop();
     } catch (err) {
+      if (camSession !== session) return;
       stopCam();
       const name = (err && err.name) || '';
       if (name === 'NotFoundError' || name === 'DevicesNotFoundError') showToast('未检测到可用摄像头设备', 3600);
@@ -585,9 +635,10 @@
     }
   }
 
-  if (btnCam) btnCam.addEventListener('click', () => { if (camStream) stopCam(); else startCam(); });
+  if (btnCam) btnCam.addEventListener('click', () => { if (camSession) stopCam(); else startCam(); });
   if (camStopBtn) camStopBtn.addEventListener('click', stopCam);
 
+  window.addEventListener('pagehide', () => { stopCam(); stopMic(); });
   api.startCam = startCam;
   api.stopCam = stopCam;
   api.burst = burstHead;

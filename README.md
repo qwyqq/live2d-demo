@@ -16,3 +16,6 @@ npm install
 node build_live2d.mjs
 cp dist/index.html index.html
 ```
+
+## 动画回归测试
+在项目目录运行 node tracking.test.cjs。浏览器测试需要本机 Chrome 和 playwright-core（npm install --no-save playwright-core），运行 node animation.test.cjs。

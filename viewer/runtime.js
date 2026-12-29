@@ -55,6 +55,8 @@
   let blink = { next: 2, t: -1 };
   let talk = { next: 0, target: 0 };
   let look = { next: 0, x: 0, y: 0 };
+  let breathPhase = 0, patUntil = 0;
+  let gesture = null;
 
   // ---------------------------------------------------------------- geometry helpers
   const hc = L.headCenter, rx = L.face.rx, ry = L.face.ry, pv = L.headPivot;
@@ -81,14 +83,19 @@
     const r2 = u * u + v * v;
     const bulge = 1 / (1 + 0.36 * r2);
     const k = T.headTurn;
-    // Live2D Cubism-style 2.5D spherical head projection + asymmetric cheek foreshortening
-    const uC = clamp(u, -1.35, 1.35), vC = clamp(v, -1.35, 1.35);
-    const perspX = 1 + 0.105 * P.ax * uC * k;
-    const perspY = 1 - 0.065 * P.ay * vC * k;
-    // Subtle far-ear tuck when turning head (depth ~ 0 on outer contour)
-    const earTuck = Math.abs(depth) < 0.05 ? -P.ax * rx * 0.055 * Math.max(0, Math.abs(uC) - 0.72) * Math.sign(uC) * Math.sign(P.ax * uC < 0 ? 1 : 0) : 0;
-    let X = hc.x + (x - hc.x) * perspX + P.ax * rx * (0.15 + 0.25 * depth) * bulge * k + earTuck;
-    let Y = hc.y + (y - hc.y) * perspY - (P.ay + breathV * 0.03) * ry * (0.1 + 0.16 * depth) * bulge * k - Math.abs(P.ax) * ry * 0.022 * bulge;
+    // Project a shallow ellipsoid. Keep the silhouette wide and compress the
+    // features on the receding cheek. Use the same surface for both eyelids.
+    const yaw = clamp(P.ax * k, -1.15, 1.15);
+    const pitch = clamp(P.ay * k, -1.15, 1.15);
+    const surface = smooth(0, 0.5, depth);
+    const nose = depth === 0 ? 0.115 * Math.exp(-6 * u * u - 5 * (v - 0.28) ** 2) : 0;
+    const z = bulge * (0.145 + 0.24 * depth + 0.055 * surface) + nose;
+    const shorten = 1 - yaw * yaw * (0.026 + 0.058 * surface);
+    const cheek = Math.min(u * u, 1.5) * (0.025 + 0.055 * surface);
+    let X = hc.x + (x - hc.x) * shorten + yaw * rx * (z - cheek);
+    let Y = hc.y + (y - hc.y) * (1 - pitch * pitch * 0.048)
+      - (pitch + breathV * 0.03) * ry * (0.1 + 0.17 * depth) * bulge
+      + ry * yaw * pitch * clamp(u, -1, 1) * 0.034;
     // hanging hair keeps pointing down: roll fades out with distance below the head pivot
     const g = hang ? 1 - 0.85 * clamp((y - (pv.y - ry * 0.6)) / (H * 0.22), 0, 1) : 1;
     const a = (P.az * Math.PI * g) / 180;
@@ -103,9 +110,15 @@
     const wa = windAmt();
     // a travelling wave down the strand: idle shimmer, stronger flutter in wind
     const wave = Math.sin(state.t * (1.7 + wa * 3.2) + y * (0.012 + wa * 0.01) + phase) * (0.03 + wa * 0.07) * w;
-    const sx = sp ? sp.x : hairS.x;
-    o[0] = x + (sx + wave) * w * len * 0.2 * gain * T.hairSwing * S.hair;
-    o[1] = y - Math.abs(sx) * w * len * 0.02 * S.hair + hairY.x * w * len * 0.04;
+    // Smoothly interpolate the root, middle and tip instead of bending as a sheet.
+    let sx = sp ? sp.x : hairS.x;
+    if (sp?.mid) {
+      sx += (sp.mid.x - sx) * smooth(0, 0.62, w);
+      sx += (sp.tip.x - sx) * smooth(0.32, 1, w);
+      sx = 1.35 * Math.tanh(sx / 1.35);
+    }
+    o[0] = x + (sx + (state.auto.physics ? wave : 0)) * w * len * 0.2 * gain * T.hairSwing * S.hair;
+    o[1] = y - Math.abs(sx) * w * len * 0.02 * S.hair + hairY.x * w * len * 0.04 * S.hair;
   }
   const windAmt = () => (state.auto.physics ? clamp(S.wind + state.gust, 0, 2) : 0);
 
@@ -190,7 +203,7 @@
   const GRID = {
     body: [28, 42], back_hair: [26, 32], front_hair: [28, 28], head_base: [24, 24], eye_white: [24, 8], iris: [20, 10],
     eyes_closed: [16, 6], brows: [16, 4], mouth_closed: [12, 4], mouth_open: [12, 10],
-    hair_tail: [10, 30], side_lock: [10, 26], accessory_head: [12, 12], accessory_body: [14, 20], arm: [12, 28],
+    hair_tail: [10, 30], side_lock: [10, 26], accessory_head: [12, 12], accessory_body: [14, 20], arm: [18, 46],
   };
   const DEPTH = { back_hair: -0.5, head_base: 0, eye_white: 0.55, iris: 0.62, eyes_closed: 0.55, brows: 0.58, mouth_closed: 0.5, mouth_open: 0.5, front_hair: 0.35, hair_tail: -0.25, side_lock: 0.3, accessory_head: 0.25 };
   const ROLE_COLOR = {
@@ -232,6 +245,11 @@
     p.phase = (p.z * 1.37 + p.id.length * 0.71) % (Math.PI * 2);
     const sk = SPRING_K[p.role];
     if (sk) { const v = 0.88 + 0.24 * ((p.z * 0.618) % 1); p.spr = spring(sk[0] * v, sk[1]); }
+    if (p.spr && ['back_hair','front_hair','hair_tail','side_lock'].includes(p.role)) {
+      const stiffness = p.spr.k / sk[0];
+      p.spr.mid = spring(162 * stiffness, 19);
+      p.spr.tip = spring(106 * stiffness, 14);
+    }
   }
   function loadTex(p) {
     return new Promise((res, rej) => {
@@ -299,16 +317,22 @@
           const sprAng = (p.spr ? p.spr.x : 0) * 0.08 * (p.swing ?? 1);
           // 1) Gentle forearm elbow flex around elbow (~145px below shoulder)
           const elX = cx - sign * 36, elY = cy + 148;
-          const wEl = smooth(elY - 26, elY + 46, y);
+          // Blend along the upper arm axis, with a rigid wrist and hand.
+          const along = (y - cy) - sign * 0.24 * (x - cx);
+          const wEl = smooth(112, 200, along);
+          const shoulderWeight = 0.52 + 0.48 * smooth(0, 92, Math.hypot(x - cx, y - cy));
           let ax0 = x, ay0 = y;
           if (wEl > 0.001 && Math.abs(elbowVal) > 0.001) {
-            const ea = sign * elbowVal * 0.52 * wEl;
+            const minBend = -0.24 - 0.76 * smooth(0, 0.5, armVal);
+            const ea = sign * clamp(elbowVal, minBend, 1) * 0.56 * wEl;
             const edx = ax0 - elX, edy = ay0 - elY, ec = Math.cos(ea), es = Math.sin(ea);
             ax0 = elX + edx * ec - edy * es;
             ay0 = elY + edx * es + edy * ec;
           }
           // 2) Shoulder rotation (up to ~65° raise/wave!)
-          const a = sign * (armVal * 1.05 + breathV * 0.032) + sprAng;
+          // Keep the sleeve seam attached and soften inward swings near the torso.
+          const lift = armVal < 0 ? 0.12 * Math.tanh(armVal / 0.12) : Math.min(1.18, armVal);
+          const a = (sign * (lift * 1.05 + breathV * 0.032) + sprAng) * shoulderWeight;
           const dx = ax0 - cx, dy = ay0 - cy, c = Math.cos(a), s = Math.sin(a);
           bodyXform(cx + dx * c - dy * s, cy + dx * s + dy * c, o);
           out[2 * k] = o[0]; out[2 * k + 1] = o[1]; continue;
@@ -533,11 +557,22 @@
       TG.ax = amp * (0.38 * Math.sin(t * 0.37) + 0.14 * Math.sin(t * 0.91 + 1)) + (def.ax || 0);
       TG.ay = amp * 0.22 * Math.sin(t * 0.29 + 2) + (ex.ay || 0);
       TG.az = amp * 5.8 * Math.sin(t * 0.23) + (ex.az || 0);
-      TG.bx = TG.ax * 0.48; TG.bz = amp * 0.32 * Math.sin(t * 0.19 + 1);
+      const shift = Math.sin(t * 0.65 + 0.32 * Math.sin(t * 0.23));
+      TG.bx = TG.ax * 0.4 + amp * 0.21 * shift;
+      TG.bz = amp * (0.23 * Math.sin(t * 0.29 + 1) - 0.14 * shift);
+      TG.az -= amp * 1.6 * shift;
+      TG.elbowL = amp * (0.06 + 0.055 * shift);
+      TG.elbowR = amp * (0.06 - 0.055 * shift);
       TG.armL = clamp(amp * (0.08 + 0.1 * Math.sin(t * 0.45 + 0.5)), -0.02, 1);
       TG.armR = clamp(amp * (0.08 + 0.1 * Math.sin(t * 0.45 + 2.2)), -0.02, 1);
-      if (t > look.next) { look.next = t + 1.2 + Math.random() * 2.2; look.x = (Math.random() * 2 - 1) * 0.7; look.y = (Math.random() * 2 - 1) * 0.45; }
-      if (!('ebx' in def)) { TG.ebx = look.x * amp + TG.ax * 0.5; TG.eby = look.y * amp + TG.ay * 0.5; }
+      if (t > look.next) {
+        const glance = Math.random() < 0.42;
+        look.next = t + (glance ? 0.5 + Math.random() : 1.6 + Math.random() * 2);
+        look.x = glance ? (Math.random() - 0.5) * 1.15 : 0;
+        look.y = glance ? (Math.random() - 0.5) * 0.55 : 0;
+      }
+      if (!ex.ebx) TG.ebx = look.x * amp + TG.ax * 0.46;
+      if (!ex.eby) TG.eby = look.y * amp + TG.ay * 0.46;
     }
     if (state.talking && m !== 'manual') {
       if (t > talk.next) {
@@ -558,6 +593,17 @@
     if (state.motion) {
       const mo = MOTIONS[state.motion.name], u = (t - state.motion.t0) / mo.dur;
       if (u >= 1) { state.motion = null; markMotions(); } else mo.apply(u);
+    }
+    if (gesture?.kind === 'head' && gesture.moved) {
+      TG.ax = gesture.ax; TG.ay = gesture.ay; TG.az = -gesture.ax * 8;
+      TG.ebx = gesture.ax * 0.7; TG.eby = gesture.ay * 0.6;
+    }
+    if (patUntil > t) {
+      const envelope = Math.sin((patUntil - t) * Math.PI / 1.4);
+      TG.ay -= 0.26 * envelope;
+      TG.az += 4 * envelope;
+      TG.cheek = Math.max(TG.cheek, 0.78 * envelope);
+      TG.eyeL = TG.eyeR = 1 - smooth(0, 0.62, envelope);
     }
     if (m === 'manual') Object.assign(TG, state.manual);
     Object.assign(TG, state.pin);
@@ -596,7 +642,9 @@
     hairTintCur[1] += (ht[1] - hairTintCur[1]) * hf;
     hairTintCur[2] += (ht[2] - hairTintCur[2]) * hf;
     hairAmtCur += (ha - hairAmtCur) * hf;
-    breathV = state.auto.breath ? 0.5 + 0.5 * Math.sin((t * 2 * Math.PI) / 3.6) : 0;
+    breathPhase += dt * (1.59 + 0.13 * Math.sin(t * 0.38) + (state.talking ? 0.22 : 0));
+    const cycle = 0.5 - 0.5 * Math.cos(breathPhase + 0.22 * (1 - Math.cos(breathPhase)));
+    breathV = state.auto.breath ? cycle * (0.91 + 0.09 * Math.sin(t * 0.52)) : 0;
     // physics: one spring per swinging part, driven by head/body velocity, hop and wind
     const inv = 1 / Math.max(dt, 1e-3);
     const vax = (P.ax - prevAx) * inv, vay = (P.ay - prevAy) * inv, vbx = (P.bx - prevBx) * inv, vbz = (P.bz - prevBz) * inv;
@@ -611,7 +659,12 @@
       stepSpring(hop, 0, h);
       for (const p of parts) {
         const sp = p.spr; if (!sp) continue;
-        if (!on) { sp.x *= 0.85; sp.v = 0; continue; }
+        if (!on) {
+          for (const link of [sp, sp.mid, sp.tip]) {
+            if (link) { link.x *= Math.exp(-22 * h); link.v = 0; }
+          }
+          continue;
+        }
         const gust = wa * sp.k * 0.22 * (0.65 + 0.35 * Math.sin(t * 1.9 + p.phase) + 0.2 * Math.sin(t * 4.3 + p.phase * 1.7));
         if (p.role === 'arm') {
           const side = p.crop.x + p.crop.w / 2 < W / 2 ? 1 : -1;
@@ -620,6 +673,10 @@
           stepSpring(sp, -P.ax * 0.2 - P.az / 45, h, (-vax * 3 - hopF * 18) * ph + gust * 0.6);
         } else {
           stepSpring(sp, hairT, h, (-vax * 2.2 - vbx * 1.5 - vbz * 1.2) * ph + gust);
+          if (sp.mid) {
+            stepSpring(sp.mid, sp.x, h, gust * 0.24);
+            stepSpring(sp.tip, sp.mid.x, h, gust * 0.38);
+          }
         }
       }
     }
@@ -705,6 +762,7 @@
     if (row) { row.classList.toggle('off', !p.visible); row.querySelector('input').checked = p.visible; }
   }
   function resetAll() {
+    patUntil = 0; state.reactExpr = null; gesture = null; canvas.style.cursor = '';
     state.pin = {}; state.manual = {}; Object.assign(S, S0); state.motion = null; state.talking = false;
     setExpr('normal'); setMode('follow'); curHair = 'orig';
     parts.forEach((p) => setPart(p.id, !p.hidden));
@@ -803,22 +861,57 @@
   }
 
   function onPointer(e) { state.pointer = [e.clientX, e.clientY]; }
-  let pan = null;
+  function finishGesture(e) {
+    if (!gesture || (e.pointerId != null && e.pointerId !== gesture.id)) return;
+    const g = gesture;
+    gesture = null;
+    canvas.style.cursor = '';
+    if (e.type !== 'pointerup' || g.moved || g.kind === 'pan' || g.patted) return;
+    if (g.kind === 'head') {
+      api.pat();
+    } else {
+      api.hop(0.32);
+      api.react('wink', 1.1);
+      api.burst?.('sparkle', 4);
+    }
+  }
   function wire() {
     window.addEventListener('pointermove', (e) => {
-      if (pan) { state.panX = pan.px + e.clientX - pan.x; state.panY = pan.py + e.clientY - pan.y; return; }
-      onPointer(e);
+      const g = gesture;
+      if (!g) { onPointer(e); return; }
+      if (g.id !== e.pointerId) return;
+      const dx = e.clientX - g.x, dy = e.clientY - g.y;
+      if (!g.moved && Math.hypot(dx, dy) < 5) return;
+      g.moved = true;
+      if (g.kind === 'head') {
+        g.ax = clamp(g.startX + dx / g.radius, -1, 1);
+        g.ay = clamp(g.startY - dy / g.radius, -1, 1);
+      } else {
+        state.panX = g.px + dx; state.panY = g.py + dy;
+        if (g.kind === 'body') {
+          state.panX = clamp(state.panX, 32 - g.centerX, vw - 32 - g.centerX);
+          state.panY = clamp(state.panY, 32 - g.centerY, vh - 32 - g.centerY);
+        }
+      }
     });
     document.addEventListener('pointerleave', () => { state.pointer = null; });
-    window.addEventListener('blur', () => { state.pointer = null; });
-    window.addEventListener('pointerup', () => { pan = null; });
+    window.addEventListener('blur', (e) => { state.pointer = null; finishGesture(e); });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      window.addEventListener(type, finishGesture);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.button === 2) { pan = { x: e.clientX, y: e.clientY, px: state.panX, py: state.panY }; return; }
-      onPointer(e);
-      hop.v -= H * 0.5;
-      const pick = ['wink', 'smile', 'surprised', 'shy'][Math.floor(Math.random() * 4)];
-      state.reactExpr = pick; state.reactUntil = state.t + 1.3;
+      if (gesture || !e.isPrimary || (e.button !== 0 && e.button !== 2)) return;
+      const b = api.headBox(), x = e.clientX, y = e.clientY;
+      const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+      const head = Math.hypot((x - cx) / (b.w * 0.45), (y - cy) / (b.h * 0.5)) <= 1;
+      const body = Math.abs(x - (ox + hc.x * base)) < W * base * 0.34 && y > cy && y < oy + H * base;
+      const kind = e.button === 2 ? 'pan' : head ? 'head' : body ? 'body' : null;
+      if (!kind || (kind !== 'pan' && state.explode > 0.1)) return;
+      gesture = { kind, id: e.pointerId, x, y, px: state.panX, py: state.panY,
+        centerX: cx - state.panX, centerY: cy - state.panY,
+        startX: P.ax, startY: P.ay, radius: Math.max(36, b.w * 0.38) };
+      canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor = 'grabbing';
     });
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); state.zoom = clamp(state.zoom * Math.exp(-e.deltaY * 0.0012), 0.6, 3); }, { passive: false });
     canvas.addEventListener('dblclick', () => { state.zoom = 1; state.panX = 0; state.panY = 0; });
@@ -895,12 +988,21 @@
       Object.assign(state.manual, obj);
       if (opts.instant) Object.assign(P, ZERO, state.manual);
     },
+    get dragging() { return gesture?.kind; },
+    pat() {
+      if (gesture) gesture.patted = true;
+      patUntil = state.t + 1.4;
+      api.react('smile', 1.4);
+      api.burst?.('heart', 6);
+    },
     headBox() {
       computeView();
       const top = Math.min(L.hairTop, L.head.y), x0 = L.head.x - L.head.w * 0.35, x1 = L.head.x + L.head.w * 1.35;
       const bottom = L.head.y + L.head.h * 1.25;
       const [sx, sy] = toScreen(x0, top - L.head.h * 0.08), [ex, ey] = toScreen(x1, bottom);
-      return { x: sx, y: sy, w: ex - sx, h: ey - sy };
+      const center = [0, 0];
+      headXform(hc.x, hc.y, 0, center);
+      return { x: sx + (center[0] - hc.x) * base, y: sy + (center[1] - hc.y) * base, w: ex - sx, h: ey - sy };
     },
     setExpression: setExpr, setMode, setLang: applyLang, setBackground: setBg, toggle,
     playMotion, setPart, reset: resetAll,

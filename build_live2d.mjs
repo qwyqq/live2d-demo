@@ -200,12 +200,10 @@ async function toWebPDataURI(img, box) {
   return 'data:image/webp;base64,' + buf.toString('base64');
 }
 
-/**
- * Keep only the largest connected component of an RGBA layer (returns removed pixel indices
- * so any detached skirt/collar scrap is restored cleanly back to the torso!).
- */
-function keepLargestComponent(armImg, restoreToTorso, origData) {
-  const { w, h, data } = armImg;
+// Return detached arm fragments to the torso. On the assembled torso,
+// remove only tiny isolated keying artifacts, retaining separate costume details.
+function cleanComponents(layer, restoreToTorso, origData) {
+  const { w, h, data } = layer;
   const label = new Int32Array(w * h);
   const q = new Int32Array(w * h);
   let curLbl = 0, bestLbl = 0, bestCnt = 0;
@@ -230,13 +228,17 @@ function keepLargestComponent(armImg, restoreToTorso, origData) {
         }
       }
     }
+    if (!restoreToTorso && tail <= 12) {
+      for (let n = 0; n < tail; n++) data[q[n] * 4 + 3] = 0;
+    }
     if (tail > bestCnt) { bestCnt = tail; bestLbl = curLbl; }
   }
 
+  if (!restoreToTorso) return;
   for (let i = 0; i < w * h; i++) {
     if (label[i] && label[i] !== bestLbl) {
       const p = i * 4;
-      armImg.data[p + 3] = 0;
+      data[p + 3] = 0;
       // Restore this detached scrap (e.g. gothic skirt hem tip) back to torso!
       restoreToTorso.data[p] = origData[p];
       restoreToTorso.data[p + 1] = origData[p + 1];
@@ -360,8 +362,9 @@ function splitBodyAndArms(img, name) {
   }
 
   // Remove any detached skirt/lace scraps from armL/armR and restore them to torso!
-  keepLargestComponent(armL, torso, data);
-  keepLargestComponent(armR, torso, data);
+  cleanComponents(armL, torso, data);
+  cleanComponents(armR, torso, data);
+  cleanComponents(torso);
 
   return { torso, armL, armR, shL: { x: shLX, y: shY }, shR: { x: shRX, y: shY } };
 }
