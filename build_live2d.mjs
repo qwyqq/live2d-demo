@@ -259,7 +259,7 @@ function splitBodyAndArms(img, name) {
   const shLX = name === 'cyber' ? 286 : 280;
   const shRX = w - shLX;
   const shY = 426;
-  const capR = 32;
+
 
   const anchorsL = name === 'gothic'
     ? [[380, 290], [460, 286], [540, 290], [610, 280], [665, 250], [720, 224], [765, 212], [810, 204], [850, 198]]
@@ -304,8 +304,7 @@ function splitBodyAndArms(img, name) {
   const armL = { data: new Uint8Array(w * h * 4), w, h };
   const armR = { data: new Uint8Array(w * h * 4), w, h };
 
-  const spL = idx(shLX - 10, shY + 14, w);
-  const sleeveCol = [data[spL], data[spL + 1], data[spL + 2]];
+
 
   for (let y = 378; y < Math.min(h, 830); y++) {
     const lx = cutL[y], rx = cutR[y];
@@ -326,11 +325,7 @@ function splitBodyAndArms(img, name) {
           if (!(y < 435 && x > lx - 16 && luma > 185)) {
             armL.data[p] = r; armL.data[p + 1] = g; armL.data[p + 2] = b; armL.data[p + 3] = a;
           }
-        } else if (dSh < capR && x >= lx && y >= shY - 22 && y <= shY + 26) {
-          // Only fill ball-joint INWARD inside the torso silhouette so it NEVER protrudes outside the shoulder!
-          const ca = clamp((capR - dSh) / 8, 0, 1);
-          armL.data[p] = sleeveCol[0]; armL.data[p + 1] = sleeveCol[1]; armL.data[p + 2] = sleeveCol[2];
-          armL.data[p + 3] = Math.round(a * ca);
+
         }
         if (outsideCut) {
           const isCollar = y < 445 && x > lx - 22;
@@ -347,10 +342,7 @@ function splitBodyAndArms(img, name) {
           if (!(y < 435 && x < rx + 16 && luma > 185)) {
             armR.data[p] = r; armR.data[p + 1] = g; armR.data[p + 2] = b; armR.data[p + 3] = a;
           }
-        } else if (dSh < capR && x <= rx && y >= shY - 22 && y <= shY + 26) {
-          const ca = clamp((capR - dSh) / 8, 0, 1);
-          armR.data[p] = sleeveCol[0]; armR.data[p + 1] = sleeveCol[1]; armR.data[p + 2] = sleeveCol[2];
-          armR.data[p + 3] = Math.round(a * ca);
+
         }
         if (outsideCut) {
           const isCollar = y < 445 && x < rx + 22;
@@ -365,6 +357,25 @@ function splitBodyAndArms(img, name) {
   cleanComponents(armL, torso, data);
   cleanComponents(armR, torso, data);
   cleanComponents(torso);
+
+  // Restore the covered half of each sleeve behind the torso. Reflect fabric
+  // from inside the seam, taper toward the elbow and shade the underside.
+  for (const [arm, cut, side] of [[armL, cutL, -1], [armR, cutR, 1]]) {
+    const width = name === 'gothic' ? 24 : name === 'cyber' ? 28 : 31;
+    for (let y = 393; y < 595; y++) {
+      const edge = side < 0 ? Math.ceil(cut[y]) - 1 : Math.floor(cut[y]) + 1;
+      const cap = Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, 433 - y) / 40, 2)));
+      const f = clamp((y - 465) / 130, 0, 1);
+      const span = width * cap * (1 - f * f * (3 - 2 * f));
+      for (let i = 1; i <= span; i++) {
+        const dst = idx(edge - side * i, y, w);
+        const src = idx(edge + side * (6 + Math.floor(i * 0.40)), y, w);
+        const shade = 1 - 0.24 * i / width;
+        for (let c = 0; c < 3; c++) arm.data[dst+c] = Math.round(arm.data[src+c] * shade);
+        arm.data[dst+3] = Math.round(arm.data[src+3] * Math.min(1, span - i));
+      }
+    }
+  }
 
   return { torso, armL, armR, shL: { x: shLX, y: shY }, shR: { x: shRX, y: shY } };
 }

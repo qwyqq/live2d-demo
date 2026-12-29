@@ -1,5 +1,6 @@
 window.__I18N__ = {
   zh: {
+    vowels: '口型预览', autoVoice: '自动',
     app_title: 'Live2D 风格绑定查看器', sec_wardrobe: '换装 · 配饰 · 发色', sec_expr: '表情', sec_motion: '动作', params: '参数控制', reset: '重置',
     outfit_sailor: '学院水手服', outfit_gothic: '暗夜哥特裙', outfit_cyber: '赛博机能风',
     acc_catears: '猫耳发箍', acc_headphones: '赛博耳机', acc_glasses: '金丝眼镜',
@@ -22,6 +23,7 @@ window.__I18N__ = {
     nogl: '你的浏览器不支持 WebGL，无法显示角色。',
   },
   en: {
+    vowels: 'Vowel preview', autoVoice: 'Auto',
     app_title: 'Live2D-Style Rig Viewer', sec_wardrobe: 'Wardrobe · Acc · Hair', sec_expr: 'Expressions', sec_motion: 'Motions', params: 'Parameters', reset: 'Reset',
     outfit_sailor: 'Sailor', outfit_gothic: 'Gothic', outfit_cyber: 'Cyber',
     acc_catears: 'Cat Ears', acc_headphones: 'Headphones', acc_glasses: 'Glasses',
@@ -44,6 +46,7 @@ window.__I18N__ = {
     nogl: 'Your browser does not support WebGL, so the character cannot be shown.',
   },
   ja: {
+    vowels: '口の形', autoVoice: '自動',
     app_title: 'Live2D 風リグビューア', sec_wardrobe: '着せ替え・アクセ・髪色', sec_expr: '表情', sec_motion: 'モーション', params: 'パラメータ制御', reset: 'リセット',
     outfit_sailor: 'セーラー服', outfit_gothic: 'ゴスロリ', outfit_cyber: 'サイバー風',
     acc_catears: '猫耳', acc_headphones: 'ヘッドホン', acc_glasses: '丸メガネ',

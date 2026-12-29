@@ -117,6 +117,9 @@
 
   let fxLast = performance.now(), ambientT = 0;
   function fxFrame(now) {
+    if (document.hidden || now - fxLast < 1000 / api.state.fpsLimit - 1) {
+      requestAnimationFrame(fxFrame); return;
+    }
     const dt = Math.min(0.05, (now - fxLast) / 1000);
     fxLast = now;
     if (patDecay > 0) { patDecay -= dt; if (patDecay <= 0) patCount = 0; }
@@ -229,6 +232,20 @@
   }
 
   // ---------------------------------------------------------------- Mic Lip-Sync
+  // Rough formant proxy for animation only. No speech recognition or upload.
+  function estimateVowel(bins, hz) {
+    function peak(low, high) {
+      let at = Math.ceil(low / hz);
+      for (let i = at+1; i*hz < high && i < bins.length; i++) {
+        if (bins[i] > bins[at]) at = i;
+      }
+      return at * hz;
+    }
+    const f1 = peak(230, 950), f2 = peak(950, 3050);
+    if (f2 > 1660) return f1 < 425 ? 'I' : 'E';
+    if (f1 >= 625) return 'A';
+    return f1 < 395 ? 'U' : 'O';
+  }
   let micStream = null, micCtx = null, micAnalyser = null, micData = null, micRaf = 0;
   const btnMic = $('#btn-mic');
   let micSession = null;
@@ -237,7 +254,7 @@
     cancelAnimationFrame(micRaf);
     if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
     if (micCtx) { micCtx.close().catch(() => {}); micCtx = null; }
-    micAnalyser = null; api.micLevel = 0;
+    micAnalyser = null; api.micLevel = 0; api.micVowel = null;
     if (btnMic) btnMic.setAttribute('aria-pressed', 'false');
   }
   async function startMic() {
@@ -258,7 +275,10 @@
       }, { once: true }));
       micCtx = new (window.AudioContext || window.webkitAudioContext)();
       const src = micCtx.createMediaStreamSource(micStream);
-      micAnalyser = micCtx.createAnalyser(); micAnalyser.fftSize = 256;
+      micAnalyser = micCtx.createAnalyser(); micAnalyser.fftSize = 2048;
+      micAnalyser.smoothingTimeConstant = 0.55;
+      const spectrum = new Float32Array(micAnalyser.frequencyBinCount);
+      let nextSample = 0;
       src.connect(micAnalyser);
       micData = new Uint8Array(micAnalyser.fftSize);
       if (btnMic) btnMic.setAttribute('aria-pressed', 'true');
@@ -271,6 +291,12 @@
         const rms = Math.sqrt(sum / micData.length);
         const level = clamp((rms - 0.018) * 7.5, 0, 1);
         api.micLevel = api.micLevel * 0.55 + level * 0.45;
+        if (api.micLevel < 0.035) api.micVowel = null;
+        else if (performance.now() >= nextSample) {
+          micAnalyser.getFloatFrequencyData(spectrum);
+          api.micVowel = estimateVowel(spectrum, micCtx.sampleRate / micAnalyser.fftSize);
+          nextSample = performance.now() + 85;
+        }
         micRaf = requestAnimationFrame(loop);
       };
       loop();

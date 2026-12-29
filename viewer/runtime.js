@@ -57,6 +57,21 @@
   let look = { next: 0, x: 0, y: 0 };
   let breathPhase = 0, patUntil = 0;
   let gesture = null;
+  const cloth = { hem: spring(64, 9), bow: spring(108, 12), L: spring(94, 11), R: spring(94, 11) };
+  const drift = [spring(108, 13), spring(108, 13)];
+  // Aperture, horizontal scale and corner lift, all relative to the drawn mouth.
+  const vowels = { A: [0.99, 1.03, 0.06], I: [0.27, 1.29, 0.52],
+    U: [0.34, 0.55, -0.12], E: [0.58, 1.19, 0.32], O: [0.83, 0.68, -0.16] };
+  const sequence = 'AIUEO';
+  let vowelIndex = 0, mouthWidth = 1, lastPat = -10, lastInput = 0;
+  const expression = { ...ZERO };
+  Object.assign(state, { vowel: '', voice: '', affection: 0, idleAction: '', fpsLimit: 60 });
+  function setVowel(name) {
+    lastInput = state.t;
+    state.vowel = Object.hasOwn(vowels, name) ? name : '';
+    document.querySelectorAll('#vowels button').forEach(b =>
+      b.setAttribute('aria-pressed', String(b.dataset.vowel === state.vowel)));
+  }
 
   // ---------------------------------------------------------------- geometry helpers
   const hc = L.headCenter, rx = L.face.rx, ry = L.face.ry, pv = L.headPivot;
@@ -150,7 +165,7 @@
     precision mediump float;
     uniform sampler2D uTex; uniform sampler2D uMask; uniform float uUseMask; uniform float uAlpha;
     uniform float uBlush; uniform vec4 uCheek; uniform float uCheekR; uniform vec3 uTint; uniform float uTintAmt;
-    uniform vec3 uHairTint; uniform float uHairAmt;
+    uniform vec4 uIris; uniform vec3 uLook; uniform vec3 uHairTint; uniform float uHairAmt;
     varying vec2 vUV; varying vec2 vMUV; varying vec2 vRest; varying float vA;
     void main(){
       vec4 c = texture2D(uTex, vUV);
@@ -162,6 +177,12 @@
         float behind = clamp((l - 0.34) / 0.24, 0.0, 1.0);
         if (vMUV.x < 0.0 || vMUV.y < 0.0 || vMUV.x > 1.0 || vMUV.y > 1.0) inside = 0.0;
         c *= inside * behind;
+        vec2 eye = vRest - (vRest.x < (uIris.x + uIris.z) * 0.5 ? uIris.xy : uIris.zw);
+        float pupil = 1.0 - smoothstep(uLook.z - 1.0, uLook.z + 1.0, length(eye * vec2(1.15, 0.9)));
+        c.rgb = mix(c.rgb, vec3(0.12,0.065,0.20) * c.a, pupil * 0.55);
+        vec2 reflection = eye + vec2(3.8, 4.1) + uLook.xy;
+        float light = 1.0 - smoothstep(0.7, 2.25, length(reflection));
+        c.rgb = mix(c.rgb, vec3(1.0,0.97,1.0) * c.a, light * 0.92);
       }
       if (uHairAmt > 0.001 && c.a > 0.001) {
         vec3 rgb = c.rgb / c.a;
@@ -187,7 +208,7 @@
     aRest: gl.getAttribLocation(prog, 'aRest'), aA: gl.getAttribLocation(prog, 'aA'),
   };
   const uni = {};
-  ['uView', 'uTex', 'uMask', 'uUseMask', 'uAlpha', 'uBlush', 'uCheek', 'uCheekR', 'uTint', 'uTintAmt', 'uHairTint', 'uHairAmt'].forEach((n) => { uni[n] = gl.getUniformLocation(prog, n); });
+  ['uView', 'uTex', 'uMask', 'uUseMask', 'uAlpha', 'uBlush', 'uCheek', 'uCheekR', 'uTint', 'uTintAmt', 'uHairTint', 'uHairAmt', 'uIris', 'uLook'].forEach((n) => { uni[n] = gl.getUniformLocation(prog, n); });
   const HAIR_DYE = {
     orig: [[1, 1, 1], 0],
     sakura: [[1.0, 0.62, 0.78], 0.82],
@@ -201,7 +222,7 @@
 
   // ---------------------------------------------------------------- meshes
   const GRID = {
-    body: [28, 42], back_hair: [26, 32], front_hair: [28, 28], head_base: [24, 24], eye_white: [24, 8], iris: [20, 10],
+    body: [42, 72], back_hair: [26, 32], front_hair: [28, 28], head_base: [24, 24], eye_white: [24, 8], iris: [20, 10],
     eyes_closed: [16, 6], brows: [16, 4], mouth_closed: [12, 4], mouth_open: [12, 10],
     hair_tail: [10, 30], side_lock: [10, 26], accessory_head: [12, 12], accessory_body: [14, 20], arm: [18, 46],
   };
@@ -301,7 +322,14 @@
       let x = R[2 * k], y = R[2 * k + 1];
       A[k] = 1;
       switch (role) {
-        case 'body': bodyXform(x, y, o); out[2 * k] = o[0]; out[2 * k + 1] = o[1]; continue;
+        case 'body': {
+          // Feather displacement back to zero at the waistband and the legs.
+          const hem = smooth(675, 820, y) * (1 - smooth(818, 870, y));
+          const bow = p.outfit === 'sailor' ? smooth(464, 533, y) * (1 - smooth(533, 590, y))
+            * (1 - smooth(32, 75, Math.abs(x - W / 2))) : 0;
+          const flutter = hem * cloth.hem.x;
+          bodyXform(x + flutter + bow * cloth.bow.x, y + flutter * 0.32 * Math.sin(x * 0.07), o); out[2 * k] = o[0]; out[2 * k + 1] = o[1]; continue;
+        }
         case 'accessory_body': {
           hairSwing(x, y, p.top, p.len, p.swing ?? 1.2, p.spr, p.phase, o); bodyXform(o[0], o[1], o);
           out[2 * k] = o[0]; out[2 * k + 1] = o[1]; continue;
@@ -316,15 +344,16 @@
           const elbowVal = isL ? P.elbowL : P.elbowR;
           const sprAng = (p.spr ? p.spr.x : 0) * 0.08 * (p.swing ?? 1);
           // 1) Gentle forearm elbow flex around elbow (~145px below shoulder)
-          const elX = cx - sign * 36, elY = cy + 148;
+          const elX = cx - sign * 24, elY = cy + 157;
           // Blend along the upper arm axis, with a rigid wrist and hand.
           const along = (y - cy) - sign * 0.24 * (x - cx);
           const wEl = smooth(112, 200, along);
-          const shoulderWeight = 0.52 + 0.48 * smooth(0, 92, Math.hypot(x - cx, y - cy));
-          let ax0 = x, ay0 = y;
+          const shoulderWeight = 0.88 + 0.12 * smooth(0, 80, Math.hypot(x - cx, y - cy));
+          const cuff = smooth(175, 255, along) * (1 - smooth(290, 345, along));
+          let ax0 = x + cloth[p.armSide].x * cuff, ay0 = y;
           if (wEl > 0.001 && Math.abs(elbowVal) > 0.001) {
             const minBend = -0.24 - 0.76 * smooth(0, 0.5, armVal);
-            const ea = sign * clamp(elbowVal, minBend, 1) * 0.56 * wEl;
+            const ea = sign * clamp(elbowVal, minBend, 1) * 0.84 * wEl;
             const edx = ax0 - elX, edy = ay0 - elY, ec = Math.cos(ea), es = Math.sin(ea);
             ax0 = elX + edx * ec - edy * es;
             ay0 = elY + edx * es + edy * ec;
@@ -388,7 +417,7 @@
           if (mouthOC) {
             const mo = L.mouthOpen, top = mo.y + mo.h * 0.25, op = clamp(P.mOpen, 0, 1);
             y = top + (y - top) * (0.25 + 0.75 * op);
-            x = mouthOC.x + (x - mouthOC.x) * (0.82 + 0.18 * op + 0.08 * P.mForm);
+            x = mouthOC.x + (x - mouthOC.x) * (mouthWidth * (0.89 + 0.11 * op + 0.05 * P.mForm));
             const u = (x - mouthOC.x) / (mo.w / 2);
             y -= P.mForm * mo.w * 0.05 * (u * u - 0.35);
           }
@@ -427,20 +456,20 @@
       const zFull = Math.min(vw / W, (vh * 0.88) / H) * 1.02;
       const zBust = (vw / W) * 1.65;
       base = (zFull + (zBust - zFull) * cu) * state.zoom * ex;
-      ox = vw / 2 - hc.x * base + state.panX;
+      ox = vw / 2 - hc.x * base + state.panX + drift[0].x;
       const oyFull = vh * 0.94 - H * base;
       const oyBust = vh * 0.34 - hc.y * base;
-      oy = oyFull + (oyBust - oyFull) * cu + state.panY;
+      oy = oyFull + (oyBust - oyFull) * cu + state.panY + drift[1].x;
       return;
     }
     const aw = Math.max(200, vw - insetL - insetR), ah = vh - insetT;
     const fitFull = Math.min(aw / W, (ah * 0.98) / H);
     const fitBust = fitFull * 1.82;
     base = (fitFull + (fitBust - fitFull) * cu) * state.zoom * ex;
-    ox = insetL + aw / 2 - (W / 2) * base + state.panX;
+    ox = insetL + aw / 2 - (W / 2) * base + state.panX + drift[0].x;
     const oyFull = vh - H * base - (ah - H * base) * 0.32;
     const oyBust = insetT + ah * 0.31 - hc.y * base;
-    oy = oyFull + (oyBust - oyFull) * cu + state.panY - (ah - H * base) * 0.5 * state.explode;
+    oy = oyFull + (oyBust - oyFull) * cu + state.panY + drift[1].x - (ah - H * base) * 0.5 * state.explode;
   }
   function viewFor(dx, dy) {
     const sx = (2 * base) / vw, sy = (-2 * base) / vh;
@@ -471,6 +500,12 @@
     bindAttr(loc.aMUV, p.role === 'iris' ? p.bMUV : p.bUV, 2);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, p.tex); gl.uniform1i(uni.uTex, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, useMask ? eyeWhitePart.tex : p.tex); gl.uniform1i(uni.uMask, 1);
+    if (useMask) {
+      const l = center(L.irisL || L.eyeL), r = center(L.irisR || L.eyeR);
+      gl.uniform4f(uni.uIris, l.x, l.y, r.x, r.y);
+      gl.uniform3f(uni.uLook, P.ax * 1.8 + P.ebx, P.ay - P.eby,
+        4.2 + P.cheek * 0.9 - P.browY * 0.75 + Math.sin(state.t * 1.8) * 0.2);
+    }
     gl.uniform1f(uni.uUseMask, useMask ? 1 : 0);
     gl.uniform1f(uni.uAlpha, alphaMul);
     gl.uniform1f(uni.uBlush, p.role === 'head_base' ? P.cheek : 0);
@@ -498,8 +533,8 @@
       apply(u) {
         const env = Math.pow(Math.sin(Math.PI * u), 0.5);
         const wag = Math.sin(u * Math.PI * 6.5);
-        TG.armR = clamp((0.88 + wag * 0.18) * env, -1, 1.15);
-        TG.elbowR = clamp((0.55 + wag * 0.42) * env, -1, 1);
+        TG.armR = clamp((0.79 + wag * 0.065) * env, -1, 1.15);
+        TG.elbowR = clamp((0.69 + wag * 0.30) * env, -1, 1);
         TG.armL = clamp(0.14 * env, -1, 1);
         TG.az += (9.5 + wag * 2.2) * env; TG.ax -= 0.16 * env; TG.bx -= 0.16 * env;
         TG.mForm += 0.8 * env; TG.cheek += 0.38 * env; TG.browY += 0.28 * env;
@@ -517,14 +552,21 @@
     state.t += dt;
     const t = state.t;
     const def = EXPR[state.expr] || {};
-    const ex = Object.assign({}, ZERO, def);
-    if (state.reactExpr && t < state.reactUntil) Object.assign(ex, EXPR[state.reactExpr]);
+    const desired = Object.assign({}, ZERO, def);
+    const ex = expression;
+    if (state.reactExpr && t < state.reactUntil) Object.assign(desired, EXPR[state.reactExpr]);
     else state.reactExpr = null;
+    for (const k of KEYS) ex[k] += (desired[k] - ex[k]) * (1 - Math.exp(-dt * 13));
     Object.assign(TG, ex);
+    const quiet = t - lastInput;
+    const free = !gesture && !state.motion && !state.talking && !api.camTrack.active &&
+      !state.reactExpr && state.mode !== 'manual' && !state.vowel && api.micLevel < 0.02;
+    state.fpsLimit = free && quiet > 6 ? 30 : 60;
+    if (t - lastPat > 7) state.affection = 0;
     const m = state.mode;
     if (api.camTrack && api.camTrack.active) {
       const ct = api.camTrack.target;
-      TG.ax = clamp((ct.ax || 0) + (def.ax || 0), -1, 1);
+      TG.ax = clamp((ct.ax || 0) + ex.ax, -1, 1);
       TG.ay = clamp((ct.ay || 0) + (ex.ay || 0), -1, 1);
       TG.az = clamp((ct.az || 0) + (ex.az || 0), -15, 15);
       TG.bx = clamp(ct.bx || 0, -1, 1);
@@ -541,20 +583,20 @@
       if ('armR' in ct) TG.armR = clamp(ct.armR, -0.4, 1.2);
       if ('elbowL' in ct) TG.elbowL = clamp(ct.elbowL, -1, 1);
       if ('elbowR' in ct) TG.elbowR = clamp(ct.elbowR, -1, 1);
-    } else if (m === 'follow' && state.pointer) {
+    } else if (m === 'follow' && state.pointer && quiet < 6) {
       const [hx, hy] = toScreen(hc.x, hc.y);
       // Smooth tanh saturation + natural coupled head tilt & subtle arm sway!
       const nx = Math.tanh((state.pointer[0] - hx) / (vw * 0.36));
       const ny = Math.tanh((hy - state.pointer[1]) / (vh * 0.36));
-      TG.ax = clamp(nx * 0.9 + (def.ax || 0), -1, 1); TG.ay = clamp(ny * 0.86 + (ex.ay || 0), -1, 1);
+      TG.ax = clamp(nx * 0.9 + ex.ax, -1, 1); TG.ay = clamp(ny * 0.86 + (ex.ay || 0), -1, 1);
       TG.ebx = 'ebx' in def ? def.ebx : clamp(nx * 0.95, -1, 1); TG.eby = 'eby' in def ? def.eby : clamp(ny * 0.9, -1, 1);
       TG.az = clamp((ex.az || 0) - nx * 7.2 + ny * nx * 2.5, -16, 16);
       TG.bx = nx * 0.44; TG.bz = nx * 0.28;
       TG.armL = clamp(-nx * 0.14 + ny * 0.12 + 0.05, -0.02, 1);
       TG.armR = clamp(nx * 0.14 + ny * 0.12 + 0.05, -0.02, 1);
-    } else if (m === 'idle' || (m === 'follow' && !state.pointer)) {
+    } else if (m === 'idle' || (m === 'follow' && (!state.pointer || quiet >= 6))) {
       const amp = m === 'follow' ? 0.45 : 1;
-      TG.ax = amp * (0.38 * Math.sin(t * 0.37) + 0.14 * Math.sin(t * 0.91 + 1)) + (def.ax || 0);
+      TG.ax = amp * (0.38 * Math.sin(t * 0.37) + 0.14 * Math.sin(t * 0.91 + 1)) + ex.ax;
       TG.ay = amp * 0.22 * Math.sin(t * 0.29 + 2) + (ex.ay || 0);
       TG.az = amp * 5.8 * Math.sin(t * 0.23) + (ex.az || 0);
       const shift = Math.sin(t * 0.65 + 0.32 * Math.sin(t * 0.23));
@@ -574,20 +616,42 @@
       if (!ex.ebx) TG.ebx = look.x * amp + TG.ax * 0.46;
       if (!ex.eby) TG.eby = look.y * amp + TG.ay * 0.46;
     }
+    state.idleAction = '';
+    if (free && state.auto.idle && state.expr === 'normal' && quiet > 9) {
+      const phase = (quiet - 9) % 36;
+      const i = Math.floor(phase / 12), u = (phase % 12) / 3.2;
+      if (u < 1) {
+        const f = Math.sin(Math.PI * u) ** 2;
+        state.idleAction = ['look', 'yawn', 'stretch'][i];
+        if (i === 0) { TG.ax += 0.47*f; TG.ebx += 0.57*f; TG.az -= 5*f; }
+        if (i === 1) { TG.eyeL *= 1-f; TG.eyeR *= 1-f; TG.mOpen = 0.88*f; TG.ay += 0.25*f; }
+        if (i === 2) { TG.armL += 0.78*f; TG.armR += 0.82*f; TG.elbowL += 0.75*f; TG.elbowR += 0.8*f; TG.az += 6*f; }
+      }
+    }
     if (state.talking && m !== 'manual') {
       if (t > talk.next) {
         const pause = Math.random() < 0.12;
         talk.next = t + (pause ? 0.28 + Math.random() * 0.3 : 0.08 + Math.random() * 0.09);
         talk.target = pause ? 0 : 0.2 + Math.random() * 0.75;
-        talk.form = Math.random() * 0.8 - 0.2;
+        talk.vowel = pause ? '' : sequence[vowelIndex++ % sequence.length];
       }
       TG.mOpen = Math.max(TG.mOpen, talk.target);
-      TG.mForm += (talk.form || 0) * 0.5;
+
       TG.ay += 0.07 * Math.sin(t * 5.3); TG.browY += 0.15 * Math.max(0, Math.sin(t * 2.1));
     }
     if (api.micLevel > 0.02) {
       TG.mOpen = Math.max(TG.mOpen, clamp(api.micLevel, 0, 1));
       TG.mForm = clamp(TG.mForm + api.micLevel * 0.25, -1, 1);
+    }
+    const voice = state.vowel || (api.micLevel > 0.035 ? api.micVowel :
+      state.talking && m !== 'manual' ? talk.vowel : state.idleAction === 'yawn' ? 'O' : '');
+    state.voice = voice || '';
+    const shape = vowels[voice];
+    mouthWidth += ((shape ? shape[1] : 1) - mouthWidth) * (1 - Math.exp(-dt * 24));
+    if (shape) {
+      if (state.vowel) TG.mOpen = shape[0];
+      else if (state.idleAction !== 'yawn') TG.mOpen = shape[0] * clamp(TG.mOpen * 1.6, 0, 1);
+      TG.mForm = shape[2];
     }
     state.gust = 0;
     if (state.motion) {
@@ -598,7 +662,7 @@
       TG.ax = gesture.ax; TG.ay = gesture.ay; TG.az = -gesture.ax * 8;
       TG.ebx = gesture.ax * 0.7; TG.eby = gesture.ay * 0.6;
     }
-    if (patUntil > t) {
+    if (patUntil > t && state.affection < 3) {
       const envelope = Math.sin((patUntil - t) * Math.PI / 1.4);
       TG.ay -= 0.26 * envelope;
       TG.az += 4 * envelope;
@@ -606,6 +670,7 @@
       TG.eyeL = TG.eyeR = 1 - smooth(0, 0.62, envelope);
     }
     if (m === 'manual') Object.assign(TG, state.manual);
+    if (state.vowel) { TG.mOpen = shape[0]; TG.mForm = shape[2]; }
     Object.assign(TG, state.pin);
     // blink (not while an eye slider is pinned or AI webcam tracks eyelids directly)
     const camEyes = api.camTrack && api.camTrack.active && api.camTrack.hasEyes;
@@ -654,6 +719,12 @@
     const hairT = -(P.ax * 0.18 + P.bx * 0.15 + P.az / 30 + P.bz * 0.12);
     for (let s = 0; s < sub; s++) {
       const hopF = hop.v / H;
+      for (const d of drift) stepSpring(d, 0, h);
+      const pull = clamp(drift[0].v / 400, -1, 1);
+      stepSpring(cloth.hem, clamp((wa * (6 + 2*Math.sin(t*4)) - 3*vbx - 4*pull) * ph, -12, 12), h, -hopF*420*ph);
+      stepSpring(cloth.bow, clamp((wa*3 - 2*vax - 5*pull)*ph, -7, 7), h);
+      stepSpring(cloth.L, clamp((wa*2 + armSprL.v*1.7)*ph,-5,5), h);
+      stepSpring(cloth.R, clamp((wa*2 - armSprR.v*1.7)*ph,-5,5), h);
       stepSpring(hairS, hairT, h, (-vax * 2.2 - vbx * 1.5) * ph);
       stepSpring(hairY, 0, h, (-vay * 1.2 - hopF * 64) * ph);
       stepSpring(hop, 0, h);
@@ -748,7 +819,7 @@
     markToolbar();
   }
   function playMotion(name) {
-    if (name === 'talk') { state.talking = !state.talking; if (state.mode === 'manual') state.mode = 'follow'; }
+    if (name === 'talk') { setVowel(''); state.talking = !state.talking; if (state.mode === 'manual') state.mode = 'follow'; }
     else if (MOTIONS[name]) {
       state.motion = { name, t0: state.t };
       if (name === 'hop') hop.v -= H * 0.55;
@@ -762,6 +833,8 @@
     if (row) { row.classList.toggle('off', !p.visible); row.querySelector('input').checked = p.visible; }
   }
   function resetAll() {
+    lastInput = state.t; lastPat = -10; state.affection = 0; setVowel('');
+    for (const d of drift) d.x = d.v = 0;
     patUntil = 0; state.reactExpr = null; gesture = null; canvas.style.cursor = '';
     state.pin = {}; state.manual = {}; Object.assign(S, S0); state.motion = null; state.talking = false;
     setExpr('normal'); setMode('follow'); curHair = 'orig';
@@ -866,6 +939,9 @@
     const g = gesture;
     gesture = null;
     canvas.style.cursor = '';
+    if (g.kind === 'body' && g.moved && e.type === 'pointerup' && e.timeStamp - g.time < 100) {
+      drift[0].v = g.vx; drift[1].v = g.vy;
+    }
     if (e.type !== 'pointerup' || g.moved || g.kind === 'pan' || g.patted) return;
     if (g.kind === 'head') {
       api.pat();
@@ -876,6 +952,10 @@
     }
   }
   function wire() {
+    for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown']) {
+      window.addEventListener(type, () => { lastInput = state.t; state.fpsLimit = 60; }, {passive:true});
+    }
+    document.querySelectorAll('#vowels button').forEach(b => b.addEventListener('click', () => setVowel(b.dataset.vowel)));
     window.addEventListener('pointermove', (e) => {
       const g = gesture;
       if (!g) { onPointer(e); return; }
@@ -889,6 +969,10 @@
       } else {
         state.panX = g.px + dx; state.panY = g.py + dy;
         if (g.kind === 'body') {
+          const elapsed = Math.max(12, e.timeStamp - g.time);
+          g.vx = clamp(650 * (e.clientX - g.lastX) / elapsed, -410, 410);
+          g.vy = clamp(650 * (e.clientY - g.lastY) / elapsed, -410, 410);
+          g.time = e.timeStamp; g.lastX = e.clientX; g.lastY = e.clientY;
           state.panX = clamp(state.panX, 32 - g.centerX, vw - 32 - g.centerX);
           state.panY = clamp(state.panY, 32 - g.centerY, vh - 32 - g.centerY);
         }
@@ -907,14 +991,18 @@
       const body = Math.abs(x - (ox + hc.x * base)) < W * base * 0.34 && y > cy && y < oy + H * base;
       const kind = e.button === 2 ? 'pan' : head ? 'head' : body ? 'body' : null;
       if (!kind || (kind !== 'pan' && state.explode > 0.1)) return;
-      gesture = { kind, id: e.pointerId, x, y, px: state.panX, py: state.panY,
+      if (kind !== 'head') {
+        state.panX += drift[0].x; state.panY += drift[1].x;
+        for (const d of drift) d.x = d.v = 0;
+      }
+      gesture = { kind, lastX:x, lastY:y, time:e.timeStamp, vx:0, vy:0, id: e.pointerId, x, y, px: state.panX, py: state.panY,
         centerX: cx - state.panX, centerY: cy - state.panY,
         startX: P.ax, startY: P.ay, radius: Math.max(36, b.w * 0.38) };
       canvas.setPointerCapture(e.pointerId);
       canvas.style.cursor = 'grabbing';
     });
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); state.zoom = clamp(state.zoom * Math.exp(-e.deltaY * 0.0012), 0.6, 3); }, { passive: false });
-    canvas.addEventListener('dblclick', () => { state.zoom = 1; state.panX = 0; state.panY = 0; });
+    canvas.addEventListener('dblclick', () => { state.zoom = 1; state.panX = 0; state.panY = 0; for (const d of drift) d.x = d.v = 0; });
     document.querySelectorAll('#exprs button').forEach((b) => b.addEventListener('click', () => { setExpr(b.dataset.expr); if (state.mode === 'manual') setMode('follow'); }));
     document.querySelectorAll('#motions button').forEach((b) => b.addEventListener('click', () => playMotion(b.dataset.motion)));
     document.querySelectorAll('#langs button').forEach((b) => b.addEventListener('click', () => applyLang(b.dataset.lang)));
@@ -952,12 +1040,21 @@
     return n.startsWith('zh') ? 'zh' : n.startsWith('ja') ? 'ja' : 'en';
   }
 
-  let last = performance.now(), frames = 0, fpsT = 0, sliderT = 0;
+  let deadline = 0, last = performance.now(), frames = 0, fpsT = 0, sliderT = 0;
+  document.addEventListener('visibilitychange', () => {
+    last = performance.now(); deadline = 0; frames = fpsT = 0;
+  });
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const elapsed = (now - last) / 1000;
+    if (document.hidden || now + 1 < deadline) {
+      requestAnimationFrame(frame); return;
+    }
+    const period = 1000 / state.fpsLimit;
+    deadline = Math.max(now - period * 0.45, deadline || now) + period;
+    const dt = Math.min(0.05, elapsed); last = now;
     if (!api.frozen) update(dt);
     render();
-    frames++; fpsT += dt; sliderT += dt;
+    frames++; fpsT += elapsed; sliderT += dt;
     if (fpsT >= 0.5) { state.fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; $('#fps').textContent = state.fps + ' FPS'; }
     if (sliderT > 0.08) { syncPanel(); sliderT = 0; }
     requestAnimationFrame(frame);
@@ -967,7 +1064,7 @@
   const api = {
     ready: false, frozen: false, state, params: P, settings: S, parts, landmarks: L,
     camTrack: { active: false, hasEyes: false, target: {} },
-    micLevel: 0,
+    micLevel: 0, micVowel: null, setVowel,
     toScreen,
     hop(str = 0.42) { hop.v -= H * str; },
     react(expr, dur = 1.4) { state.reactExpr = expr; state.reactUntil = state.t + dur; },
@@ -992,7 +1089,10 @@
     pat() {
       if (gesture) gesture.patted = true;
       patUntil = state.t + 1.4;
-      api.react('smile', 1.4);
+      state.affection = state.t - lastPat < 6 ? Math.min(3, state.affection + 1) : 1;
+      lastPat = lastInput = state.t;
+      api.react(state.affection === 3 ? 'shy' : 'smile', state.affection === 3 ? 2.3 : 1.4);
+      if (state.affection === 2) api.hop(0.14);
       api.burst?.('heart', 6);
     },
     headBox() {

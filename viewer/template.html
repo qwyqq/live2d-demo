@@ -66,6 +66,8 @@
   .group h2 { margin: 0 2px 8px; font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: .06em; padding-bottom: 7px; border-bottom: 1px solid var(--line); }
   .list { display: flex; flex-direction: column; gap: 4px; }
   .list button { text-align: left; padding: 7px 12px; font-size: 13px; border-radius: 9px; border: 1px solid transparent; background: rgba(255,255,255,.045); cursor: pointer; transition: background .15s, transform .1s; }
+  #vowels { display: flex; flex-direction: row; gap: 4px; margin-top: 6px; }
+  #vowels button { flex: 1; min-width: 0; text-align: center; padding: 6px 1px; }
   .list button:hover { background: rgba(255,255,255,.09); }
   .list button:active { transform: scale(.98); }
   .list button[aria-pressed="true"] { background: linear-gradient(90deg, var(--accent), #ff92ae); color: var(--accent-ink); font-weight: 650; box-shadow: 0 4px 16px rgba(255,125,157,.3); }
@@ -191,6 +193,13 @@
       <button data-motion="talk" data-i18n="mo_talk"></button>
       <button data-motion="breeze" data-i18n="mo_breeze"></button>
       <button data-motion="hop" data-i18n="mo_hop"></button>
+    </div>
+  </section>
+  <section class="group panel"><h2 data-i18n="vowels"></h2>
+    <div class="list" id="vowels">
+      <button data-vowel="" data-i18n="autoVoice" aria-pressed="true"></button>
+      <button data-vowel="A">A</button><button data-vowel="I">I</button>
+      <button data-vowel="U">U</button><button data-vowel="E">E</button><button data-vowel="O">O</button>
     </div>
   </section>
   <div id="hint" data-i18n="hint"></div>
