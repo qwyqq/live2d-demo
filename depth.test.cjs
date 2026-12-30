@@ -36,6 +36,36 @@ const fs = require('node:fs');
     assert.ok(frames.flat.png === frames.zero.png);
     assert.notEqual(frames.depth.x,frames.flat.x);
     assert.ok(frames.depth.png !== frames.right.png);
+    // With gaze and blink neutral, compare each eye against the underlying
+    // cheek at the same rest coordinate, interpolating across the face mesh.
+    const drift = await page.evaluate(() => {
+      const a = live2d;
+      const skin = a.parts.find(p => p.role === 'head_base');
+      const eyes = a.parts.find(p => p.role === 'eye_white');
+      const cols = skin.rest.findIndex((v,i) => i > 0 && i % 2 === 0 && v === skin.rest[0]) / 2 - 1;
+      const rows = skin.n / (cols + 1) - 1;
+      let worst = 0;
+      a.setAuto({blink:false});
+      for (const ax of [-1,1]) for (const ay of [-0.7,0,0.7]) {
+        a.setParams({ax,ay,az:-6*ax,eyeL:1,eyeR:1,ebx:0,eby:0},{instant:true,reset:true});
+        a.settle(0);
+        for (let i = 0; i < eyes.rest.length; i += 2) {
+          const x = (eyes.rest[i] - skin.crop.x) * cols / skin.crop.w;
+          const y = (eyes.rest[i+1] - skin.crop.y) * rows / skin.crop.h;
+          if (x < 0 || x >= cols || y < 0 || y >= rows) continue;
+          const u = x % 1, v = y % 1;
+          const k = 2 * (Math.floor(y) * (cols + 1) + Math.floor(x));
+          for (const axis of [0,1]) {
+            const top = k + axis, bottom = top + 2 * (cols + 1);
+            const interp = j => skin.pos[j] * (1-u) + skin.pos[j+2] * u;
+            const surface = interp(top) * (1-v) + interp(bottom) * v;
+            worst = Math.max(worst, Math.abs(eyes.pos[i+axis] - surface));
+          }
+        }
+      }
+      return worst;
+    });
+    assert.ok(drift < 5, 'Eye/skin drift in model coordinates: ' + drift);
     const turns = await page.evaluate(() => {
       const a = live2d;
       a.reset();

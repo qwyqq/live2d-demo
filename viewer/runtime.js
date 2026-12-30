@@ -120,12 +120,20 @@
     let Y = hc.y + (y - hc.y) * (1 - pitch * pitch * 0.048)
       - (pitch + breathV * 0.03) * ry * (0.1 + 0.17 * depth) * bulge
       + ry * yaw * pitch * clamp(u, -1, 1) * 0.034;
-    // Project the face and the separate planes of hair around the same pivot.
-    // The far cheek compresses while the opposite cheek opens up.
+    // Blend toward one curved surface instead of adding a second projection.
+    // The iris, eyelids, brows and mouth share the same projection as the skin.
     const d = relief();
-    X += d * yaw * rx * (0.12 * depth + (0.09 + nose * 0.7) * bulge - 0.13 * Math.min(u*u, 1.35) * surface);
-    Y -= d * pitch * ry * (0.095 * depth + 0.04 * bulge);
-    Y -= d * yaw * clamp(u, -1, 1) * (y - hc.y) * 0.055 * surface;
+    if (d > 0) {
+      const plane = hang ? depth * 0.18 - 0.09 : 0;
+      const curve = Math.min(u * u, 1.4);
+      const faceX = hc.x + (x - hc.x) * (1 - yaw * yaw * 0.072)
+        + yaw * rx * ((0.32 + plane) * (0.82 + 0.18 * bulge) - 0.10 * curve + 0.48 * nose);
+      const faceY = hc.y + (y - hc.y) * (1 - pitch * pitch * 0.035)
+        - (pitch + breathV * 0.03) * ry * (0.185 + plane * 0.55) * (0.8 + 0.2 * bulge)
+        + ry * yaw * pitch * clamp(u, -1, 1) * 0.018;
+      X += (faceX - X) * d;
+      Y += (faceY - Y) * d;
+    }
     // hanging hair keeps pointing down: roll fades out with distance below the head pivot
     const g = hang ? 1 - 0.85 * clamp((y - (pv.y - ry * 0.6)) / (H * 0.22), 0, 1) : 1;
     const a = (P.az * Math.PI * g) / 180;
@@ -229,7 +237,7 @@
         vec3 lamp = normalize(vec3(key, -0.52, 0.68));
         float diffuse = dot(normal, lamp);
         float shade = 1.0 - smoothstep(-0.35, 0.78, diffuse);
-        vec3 lit = c.rgb * (vec3(1.075,1.045,1.035) - vec3(0.30,0.29,0.18) * shade);
+        vec3 lit = c.rgb * (vec3(1.075,1.045,1.035) - vec3(0.20,0.19,0.13) * shade);
         if (uMaterial < 1.5) {
           // Project the actual fringe alpha onto the skin, with a soft penumbra.
           if (uFringe.z > 0.0) {
@@ -238,12 +246,12 @@
             vec2 blur = vec2(1.6,1.2) / uFringe.zw;
             float shadow = texture2D(uMask,uv).a * 0.5
               + (texture2D(uMask,uv+blur).a + texture2D(uMask,uv-blur).a) * 0.25;
-            lit *= 1.0 - vec3(0.12,0.19,0.16) * shadow;
+            lit *= 1.0 - vec3(0.07,0.11,0.09) * shadow;
           }
         } else if (!cloth) {
           // Cool grazing light follows the silhouette, including separate locks.
           float edge = max(0.0, c.a - texture2D(uTex, vUV + vec2(-key, -0.45) * 0.013).a);
-          lit += vec3(0.22,0.38,0.60) * edge * (0.45 + 0.55 * shade);
+          lit += vec3(0.10,0.16,0.24) * edge * (0.45 + 0.55 * shade);
           float band = q.y + 0.65 - 0.21*q.x*q.x + pitch*0.19;
           float sheen = (1.0 - smoothstep(0.0,0.19,abs(band))) * smoothstep(0.14,0.92,diffuse);
           lit += vec3(0.16,0.14,0.20) * sheen * c.a;
