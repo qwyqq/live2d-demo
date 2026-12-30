@@ -42,7 +42,12 @@ export function paint(name, map = null, kind = 'fabric') {
   mat.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec3 vPaintNormal;\n' + shader.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vPaintNormal = normalize(normalMatrix * normal);`);
+        #ifdef USE_SKINNING
+          vPaintNormal = normalize(normalMatrix * objectNormal);
+        #else
+          vPaintNormal = normalize(normalMatrix * normal);
+        #endif
+        `);
     shader.fragmentShader = 'varying vec3 vPaintNormal;\n' + shader.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 n = normalize(vPaintNormal);
@@ -123,7 +128,8 @@ function outline(parent, mesh, size, colour) {
   const xyz = position.array.slice(), colors = new Float32Array(xyz.length);
   const c = rgb(colour ?? 0x231b35);
   for (let i = 0; i < xyz.length; i++) {
-    xyz[i] += size * normal.array[i];
+    const width = typeof size === 'function' ? size(-position.getY(Math.floor(i/3))) : size;
+    xyz[i] += width * normal.array[i];
     colors[i] = i % 3 === 0 ? c.r : i % 3 === 1 ? c.g : c.b;
   }
   const g = new T.BufferGeometry();
@@ -152,7 +158,7 @@ export function grid(parent, name, mat, cols, rows, point, options = {}) {
       xyz.set([x, -y, z], k * 3);
       (c.isColor ? c : rgb(c)).toArray(colors, k * 3);
       if (uv) uv.set([s, 1 - t], k * 2);
-      if (i && j) {
+      if (i && j && !options.omit?.(i-1, j-1)) {
         const a = k - cols - 2, b = k - cols - 1;
         indices.push(a, k - 1, k, a, k, b);
       }

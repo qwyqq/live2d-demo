@@ -1,71 +1,37 @@
 import {abs, bell, canvas, clamp, cos, grid, lathe, lerp, line, max, mix, oval, paint,
   PI, pow, profile, rgb, sin, smooth, sweep, tau, texture} from './geometry.js';
 
+import {section, torsoPoint} from './form.js';
+
 const ink = 0x211d31;
 const redInk = 0x501a31;
-const suit = profile([
-  // Height, half width, side seam, front and rear. The high point of the
-  // drape, the rib cage and the waist have independent curves.
-  [296, 15, -2, 14, -18], [311, 22.7, -1, 21, -23],
-  [336, 23, 0, 22, -22], [355, 23.8, 0, 22.8, -24.7],
-  [363, 29, 0, 25, -27.2], [370, 47, 0, 28.8, -31],
-  [382, 78, -.8, 36.4, -39], [394, 97, -2, 42.7, -47.2],
-  [413, 104, -3, 49.8, -55.5], [438, 97.6, -4, 58.4, -60.8],
-  [458, 97.1, -4.6, 68.4, -62.2], [481, 98.3, -4.2, 75, -61.4],
-  [494, 98, -3.6, 76.7, -59.9], [512, 94.5, -3, 73.3, -55.9],
-  [539, 85.6, -1, 64.5, -47.2],
-  [571, 83.8, 2.4, 56.2, -40.8], [590, 87.2, 2.8, 54.9, -41.1],
-  // The lumbar curve turns into the pelvis, behind the rib cage. Carry
-  // that shift through the side seams and the ribbed band to the pleats.
-  [611, 93.5, 1, 56.3, -46.3], [636, 101.8, -2, 60.4, -56.9],
-  [660, 109.4, -6.7, 63.9, -72.3], [681, 113.5, -10, 65, -85],
-  [696, 111.3, -12.8, 63.6, -92.2], [708, 108.5, -14.3, 62.5, -95.1],
-  [723, 111.8, -15.8, 65, -98.8], [748, 115.4, -16.7, 68.5, -101.5]
-]);
-
-// The sweater hangs from the shoulder yoke, wraps around the rib cage,
-// then relaxes towards the waist. Each horizontal section separately sets
-// the fabric span, front arc and transition into the sleeve at the armhole.
-const drape = profile([
-  // height, lateral centre, breadth, forward arc, side arc
-  [381, 56, 38, 0, 0], [405, 55, 37, 1.45, .6],
-  [422, 54, 36, 4.4, 1.9], [444, 51, 35, 8.3, 3.7],
-  [464, 48, 33.8, 13.5, 5.8], [483, 46.9, 32, 15.7, 7.5],
-  [496, 46.1, 32.2, 15.1, 6.8], [512, 45, 32, 10.7, 4.5],
-  [532, 44, 34, 4.2, 1.2], [555, 42, 36, 0, 0]
+// Room beyond the body at each height, in width, front and back.
+const ease = profile([
+  [296,0,0,0], [370,0,0,0], [382,2,1,1], [394,4,2,2], [413,5,3,3],
+  [438,6,4,4], [458,6.5,4,4], [494,6.5,4,4], [512,7,5,4.5],
+  [539,8,6,5], [571,11,8,5], [590,13,8,5.5], [611,13,8,6],
+  [636,13,8,6], [660,14,8,7], [681,15,9,7], [696,12,8,7],
+  [708,9,8,7], [723,10,9,7], [748,11,10,8]
 ]);
 
 function fabric(a, y, raise = 0) {
-  const [half, side, front, back] = suit(y);
-  const c = cos(a), s = sin(a);
-  const x = half * s;
-  const f = smooth(y, 385, 445);
-  const round = pow(abs(c), .98 - .2 * f + (c < 0 ? .13 * smooth(y, 588, 712) : 0));
-  const aa = abs(a);
-  let z = lerp(side, c > 0 ? front : back, round);
+  const [px,,pz] = torsoPoint(a, y, ease, raise);
+  const c = cos(a), aa = abs(a), x = px - sin(a) * raise;
+  let z = pz;
   if (c > 0) {
-    // One continuous outer fabric layer. It bridges the centre and falls
-    // loosely underneath, with folds towards the side seams.
-    // Let the knit span the front as one rounded panel. The tension
-    // lines below it travel obliquely from the side seams and the buttons.
-    const [reach, width, lift, armhole] = drape(y);
-    const panel = bell(x, reach, width) + bell(x, -reach, width);
-    const sidePanel = bell(aa, .94 + .0007 * (y - 469), .31);
-    z += (lift * panel + armhole * sidePanel) * smooth(c, .01, .56);
     z -= 1.56 * bell(aa, 1.21 + .0011 * (y - 475), .151) * bell(y, 489, 55);
     z -= 1.95 * bell(aa, .83 + (y - 548) * .0043, .15) * bell(y, 575, 50);
     z -= 1.76 * bell(x, 13 + .44 * (y - 529), 10.2) * bell(y, 555, 28);
     z -= 1.25 * bell(x, -47 + .43 * (y - 589), 13.9) * bell(y, 603, 28);
     z += 2.45 * sin(3 * a + y * .08 + .35) * bell(y, 667, 30) * smooth(aa, 0, .46);
   } else {
-    z += 2 * bell(aa, PI, .25) * bell(y, 518, 90);
     z += 1.5 * sin(aa * 7 - y * .065) * bell(y, 625, 45) * smooth(-c, 0, .45);
   }
-  return [x + s * raise, y, z + c * raise];
+  return [px, y, z];
 }
 
 const frontAt = (x, y, d = 0) => {
-  const a = Math.asin(clamp(x / suit(y)[0], -.9999, .9999));
+  const a = Math.asin(clamp(x / section(y, ease)[0], -.9999, .9999));
   return [x, y, fabric(a, y)[2] + d];
 };
 const neckline = a => 365.5 + 38.5 * pow(max(cos(a), 0), 6);
@@ -144,14 +110,6 @@ function clothMap() {
 
 function torso(parent, mats) {
   const material = paint('Midnight cardigan', clothMap(), 'knit');
-  lathe(parent, 'Neck and shoulders', mats.skin, 64, 32, (a, t) => {
-    // Keep each ring level around the neck. Shearing rings towards the V
-    // collar inverts tiny triangles where the slope changes at the clavicle.
-    const y = lerp(296, 409, t);
-    const tuck = smooth(y, neckline(a) - 5.4, neckline(a) + 4.5);
-    const shade = .83 * (1 - smooth(y - 6 * cos(4 * a), 335, 387)) + .1 * sin(a) ** 2;
-    return [...fabric(a, y, -4 * tuck), mix(0xffe5d6, 0xe18a86, shade)];
-  }, {ink: .62, line: 0x854655});
   lathe(parent, 'Jacket', material, 64, 52, (a, t) => {
     const y = lerp(neckline(a), hem(a), t);
     const end = collar(abs(a))[1];
@@ -162,11 +120,6 @@ function torso(parent, mats) {
     const c = rgb(0xffffff).multiplyScalar(1 - .51 * under - .31 * ribbon - .33 * hemShadow);
     return [...fabric(a, y), c, .5 + a / tau, (y - 357) / 391];
   }, {ink: .85, line: ink});
-  for (const s of [-1, 1]) {
-    const clavicle = [[3,400,.04],[11,394.5,1],[19,393.3,.83],[29,390,.01]];
-    line(parent, 'Clavicle', mats.skin,
-      clavicle.map(([x,y,k]) => [...frontAt(s * x, y, .4), k]), .63, 0xcc847b);
-  }
   // Neckline and contrast tape visible in the V of the sailor collar.
   grid(parent, 'Insert', mats.cloth, 32, 7, (u, v) => {
     const a = lerp(-.39, .39, u);
@@ -264,12 +217,12 @@ function ribbon(parent, mats) {
       line(parent, 'Bow piping', material, seam, .73, edge < 0 ? 0x9b2940 : 0x641f35, {rows:25,cols:5});
     }
   }
-  oval(parent, 'Ribbon tie', material, [0,466.8,79.4], [9.4,8.5,15.2], 0x942842,
+  oval(parent, 'Ribbon tie', material, frontAt(0,466.8,5.7), [9.4,8.5,15.2], 0x942842,
     {cols: 16, rows: 10, ink: .54, line: redInk});
   const knot = [
-    [0,457,92,.2,.2],[0,459.6,92,7.2,6.1],[0,467.1,96,7.8,7.9],
-    [0,472.4,98.2,6.35,6],[0,474,98.3,.4,.4]
-  ];
+    [457,23,.2,.2],[459.6,21.9,7.2,6.1],[467.1,22.1,7.8,7.9],
+    [472.4,22.8,6.35,6],[474,22.5,.4,.4]
+  ].map(([y,d,w,h]) => [...frontAt(0,y,d),w,h]);
   sweep(parent, 'Knot', material, knot, (a, t) =>
     mix(0x902542, 0xde5465, (.64 + .36 * cos(a)) * bell(t, .33, .37)),
     {ink: .71, line: redInk, cols: 18, rows: 11});

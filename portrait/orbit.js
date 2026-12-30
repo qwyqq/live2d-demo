@@ -29,7 +29,7 @@ export class Orbit {
     this.offset = (bottom - top) / (2 * height);
     const hands = 667 / this.usable;
     const phone = 1 - smooth(this.aspect, .61, .72);
-    const close = max(506, 409 / this.aspect);
+    const close = max(506, 435 / this.aspect);
     this.portrait = lerp(close, max(close, hands), phone);
     this.portraitY = 142 + (.5 - top / height) * this.portrait;
     this.full = max(1186 / this.usable, 558 / this.aspect);

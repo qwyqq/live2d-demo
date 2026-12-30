@@ -6,10 +6,26 @@
   <meta name="theme-color" content="#1c1a39">
   <title>星野 澪 · 3D 角色展示</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect fill='%23262547' width='48' height='48' rx='12'/%3E%3Cpath fill='%23edd3ff' d='M24 4Q25 23 44 24Q25 25 24 44Q23 25 4 24Q23 23 24 4'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./stage.css?v=studio3">
-  <script type="importmap">{"imports":{"three":"../studio3d/vendor/three.module.min.js","./geometry.js":"./geometry.js?v=studio4"}}</script>
+  <link rel="stylesheet" href="./stage.css?v=body5">
+  <script type="importmap">
+  {"imports":{
+    "three":"../studio3d/vendor/three.module.min.js",
+    "./geometry.js":"./geometry.js?v=body5",
+    "./arms.js":"./arms.js?v=body5",
+    "./uniform.js":"./uniform.js?v=body5",
+    "./hair.js":"./hair.js?v=body5",
+    "./skirt.js":"./skirt.js?v=body5",
+    "./form.js":"./form.js?v=body5",
+    "./body.js":"./body.js?v=body5",
+    "./swim.js":"./swim.js?v=body5",
+    "./shoes.js":"./shoes.js?v=body5",
+    "./rig.js":"./rig.js?v=body5",
+    "./wardrobe.js":"./wardrobe.js?v=body5",
+    "./export.js":"./export.js?v=body5"
+  }}
+  </script>
   <link rel="modulepreload" href="../studio3d/vendor/three.module.min.js">
-  <link rel="modulepreload" href="./mesh.js?v=studio4">
+  <link rel="modulepreload" href="./mesh.js?v=body5">
 </head>
 <body data-sky="night">
   <div class="sky" aria-hidden="true">
@@ -88,6 +104,10 @@
         <svg viewBox="0 0 24 24"><path d="m6.8 13.7-1.2-7A1.3 1.3 0 0 1 8.2 6l1 4.5-.7-7a1.4 1.4 0 0 1 2.8-.2l.6 6.5.3-7a1.37 1.37 0 0 1 2.74.2l-.1 7.2 1-5.1a1.38 1.38 0 0 1 2.7.5l-.5 8.9c-.3 4.6-3.2 7-7.1 7-2.6 0-4.3-1.3-5.8-3.5l-3-5a1.55 1.55 0 0 1 2.47-1.84Z"/><path d="M21.3 8.3q1.4 2.2.4 4.6M2.6 8 2 5.7"/></svg>
         <span>挥手</span>
       </button>
+      <button id="wear" title="切换造型">
+        <svg viewBox="0 0 24 24"><path d="m8 3-6 3 2.2 5 2.4-1v10h10.8V10l2.4 1L22 6l-6-3a4 4 0 0 1-8 0Z"/><path d="m12 9 .8 2.1L15 12l-2.2.8L12 15l-.8-2.2L9 12l2.2-.9Z"/></svg>
+        <span>换装</span>
+      </button>
       <div class="divider"></div>
       <button id="photo" title="保存透明背景 PNG">
         <svg viewBox="0 0 24 24"><path d="M5 6.5h2.2l1.7-2.8h6.2l1.7 2.8H19a2.7 2.7 0 0 1 2.7 2.7V18a2.7 2.7 0 0 1-2.7 2.7H5A2.7 2.7 0 0 1 2.3 18V9.2A2.7 2.7 0 0 1 5 6.5Z"/><circle cx="12" cy="13" r="4.1"/></svg>
@@ -110,7 +130,7 @@
           <div class="choices" id="regions">
             <button data-focus="head">头部</button>
             <button data-focus="jacket">上衣</button>
-            <button data-focus="outfit">裙摆</button>
+            <button data-focus="outfit">下装</button>
             <button data-focus="shoes">鞋履</button>
           </div>
           <h2>背景</h2>
@@ -129,7 +149,7 @@
   <div id="error" role="status">正在加载星野澪…</div>
   <noscript>请启用 JavaScript 查看三维角色。</noscript>
   <script type="module">
-    import('./main.js?v=studio4').catch(error => {
+    import('./main.js?v=body5').catch(error => {
       console.error(error);
       document.querySelector('#error').innerHTML =
         '3D 模型加载失败，请刷新页面或检查 WebGL 2 支持。<a href="../live2d.html?lang=zh">打开 2.5D 版 →</a>';

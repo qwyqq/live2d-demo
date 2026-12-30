@@ -13,8 +13,8 @@ function hairMap(type) {
   const image = canvas(256, 768), ctx = image.getContext('2d');
   const gradient = ctx.createLinearGradient(0, 0, 0, 768);
   const tones = tail ? [
-    [0, '#393552'], [.16, '#4b4967'], [.34, '#3a3958'], [.6, '#535077'],
-    [.78, '#6e658e'], [.91, '#827497'], [1, '#9993b3']
+    [0, '#514d7c'], [.14, '#706ba1'], [.32, '#514e83'], [.52, '#6464a2'],
+    [.67, '#797bbc'], [.81, '#9285c0'], [.925, '#ae94c5'], [1, '#b5b1e5']
   ] : side ? [
     [0, '#373451'], [.2, '#555274'], [.37, '#393751'], [.61, '#4a4869'],
     [.8, '#4f4d72'], [1, '#797590']
@@ -41,9 +41,12 @@ function hairMap(type) {
     ctx.restore();
   };
   if (tail) {
-    shine(111, .94, '#bca8e66b');
-    shine(576, .58, '#c2b1ff42');
-    shape('#b4a6d924', 'M112 320Q135 514 113 736L152 699Q169 531 112 320Z');
+    shine(117, .98, '#ddd2ff83');
+    shine(567, .76, '#ddd4ff79');
+    shape('#cbc9ff35', 'M112 320Q135 514 113 736L152 699Q169 531 112 320Z');
+    shape('#bcf0ff61', 'M54 277Q94 459 72 660L82 640Q106 419 54 277Z');
+    shape('#41407e65', 'M144 126Q194 283 152 568Q215 235 144 126Z');
+    shape('#d8c3f644', 'M198 368Q228 590 156 768L184 768Q237 568 198 368Z');
   } else if (side) {
     shine(157, .88, '#cdc0f561');
     shine(500, .44, '#cec9ff3a');
@@ -74,8 +77,8 @@ function hairMap(type) {
   const c = rgb(0);
   for (let row = 0; row < 1024; row++) {
     const t = (row - 512) / 512;
-    const dye = mix(0xffffff, 0xd1e5ff, tail ? smooth(t, .17, .71) : 0);
-    dye.multiplyScalar(boost * (tail ? 1 + 1.85 * smooth(t, .14, .73) : 1));
+    const dye = mix(0xffffff, 0xaddaff, tail ? smooth(t, .17, .71) : 0);
+    dye.multiplyScalar(boost * (tail ? 1 + 1.34 * smooth(t, .13, .74) : 1));
     for (let i = row * 1024; i < (row + 1) * 1024; i += 4) {
       const data = pixels.data;
       c.setRGB(linear[data[i]], linear[data[i+1]], linear[data[i+2]]).multiply(dye).convertLinearToSRGB();
@@ -233,7 +236,7 @@ function pony(parent, mats, s) {
     [85,205,-47,1,1],[110,231,-50,9,8],[122,284,-54,10,8],
     [128,350,-66,8,7],[148,404,-79,9,8],[174,460,-74,8,6],
     [180,495,-60,4.4,3.4],[174,514,-46,2,1.8],[165,523,-38,.05,.04]
-  ], .85, {ink: .52});
+  ], .97, {ink: .52});
   lock(art, 'Periwinkle underlayer', mats.tail, s, [
     [81,212,-31,.4,.4],[94,238,-32,10,7],[97,302,-39,9.8,8],
     [102,362,-59,10.1,7],[123,423,-68,11,7],[131,460,-61,7.7,6],

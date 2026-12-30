@@ -1,8 +1,8 @@
 import * as T from 'three';
-import {build} from './mesh.js?v=studio4';
+import {build} from './mesh.js?v=body5';
 import {clamp, lerp, max, min, sin, cos, PI, tau} from './geometry.js';
 import {motion} from './motion.js';
-import {Orbit} from './orbit.js?v=studio3';
+import {Orbit} from './orbit.js?v=body5';
 
 const $ = id => document.getElementById(id);
 const scene = new T.Scene();
@@ -12,7 +12,8 @@ const canvas = renderer.domElement;
 canvas.tabIndex = 0;
 canvas.setAttribute('aria-label', '拖动自由旋转，双指缩放和平移，双击查看细节。方向键旋转，按住 Shift 平移，加减键缩放，空格键自动环绕。');
 $('stage').append(canvas);
-const model = await build();
+const query = new URLSearchParams(location.search);
+const model = await build(query.get('outfit') || (query.get('focus') === 'jacket' ? 'sailor' : 'swim'));
 scene.add(model.root);
 const animate = motion(model);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -290,6 +291,21 @@ $('regions').onclick = e => {
   if (choice) focusRegion(choice.dataset.focus);
 };
 $('more').onclick = () => menu($('options').hidden);
+function dress(item) {
+  const {closet} = model;
+  const next = closet.outfits[(closet.outfits.indexOf(item) + 1) % closet.outfits.length];
+  $('wear').title = '换成' + next.name;
+  document.body.dataset.outfit = item.id;
+  $('wear').onclick = () => {
+    dress(closet.wear(next.id));
+    const url = new URL(location.href);
+    url.searchParams.set('outfit',next.id);
+    history.replaceState(null,'',url);
+    feedback(next.name);
+    activity();
+  };
+}
+dress(model.closet.current);
 $('angles').onclick = e => {
   const button = e.target.closest('[data-angle]');
   if (!button) return;
@@ -466,7 +482,6 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('resize', scheduleResize);
 window.visualViewport?.addEventListener('resize', scheduleResize);
 // Stable links for checking a specific silhouette, including on phones.
-const query = new URLSearchParams(location.search);
 const views = new Map([['left', -PI / 2], ['right', PI / 2], ['back', PI], ['front', 0]]);
 if (views.has(query.get('view'))) orbit.goal.yaw = views.get(query.get('view'));
 if (query.get('full') === '1') frameFull(true);

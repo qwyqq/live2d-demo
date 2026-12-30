@@ -18,13 +18,19 @@ async function open(page) {
   await page.waitForURL('**/portrait/**');
 }
 
-function verifyFile(path) {
+function verifyFile(path, outfit) {
   const data = fs.readFileSync(path);
   assert.equal(data.toString('ascii',0,4), 'glTF');
   assert.equal(data.readUInt32LE(8), data.length);
   const gltf = JSON.parse(data.toString('utf8',20,20 + data.readUInt32LE(12)));
   const names = gltf.nodes.map(n => n.name);
-  for (const name of ['Face_front','Elbow L','Wrist R','Sailor collar','Box pleats']) {
+  const garments = {
+    swim: ['Swim top','Swim shorts R','Aqua shoe L'],
+    sailor: ['Sailor collar','Box pleats','Loafer L']
+  };
+  const hidden = outfit === 'sailor' ? 'swim' : 'sailor';
+  assert.ok(!names.includes(hidden), 'Export included a hidden outfit');
+  for (const name of ['Face_front','Hips','Elbow L','Wrist R','Knee R',...garments[outfit]]) {
     assert.ok(names.includes(name), 'Missing ' + name);
   }
   assert.ok(gltf.images.length >= 7 && gltf.meshes.length >= 24);
@@ -33,6 +39,7 @@ function verifyFile(path) {
   let triangles = 0;
   for (const mesh of gltf.meshes) {
     for (const p of mesh.primitives) {
+      assert.equal(p.attributes.JOINTS_0, undefined, 'Snapshot still needs the live skeleton');
       const colors = gltf.accessors[p.attributes.COLOR_0];
       assert.ok(colors.min.every(v => v >= 0) && colors.max.every(v => v <= 1),
         'glTF vertex colours must be in [0, 1]');
@@ -141,10 +148,17 @@ async function alphaBox(path, includeColumn = () => true) {
     await verifyOrbit(page);
     await layout(page, false);
     await page.screenshot({path:'debug/mio-phone.png'});
-    await page.tap('#more');
-    await layout(page, true);
-    await download(page, '#save', 'debug/portrait.glb');
-    verifyFile('debug/portrait.glb');
+    assert.equal(await page.getAttribute('body','data-outfit'), 'swim');
+    for (const [outfit, file] of [['swim','debug/swim.glb'], ['sailor','debug/portrait.glb']]) {
+      await page.tap('#more');
+      await layout(page, true);
+      await download(page, '#save', file);
+      verifyFile(file, outfit);
+      await page.tap('#wear');
+      const next = outfit === 'swim' ? 'sailor' : 'swim';
+      assert.equal(await page.getAttribute('body','data-outfit'), next);
+      assert.equal(new URL(page.url()).searchParams.get('outfit'), next);
+    }
 
     await page.tap('#close');
     await download(page, '#photo', 'debug/mio-full.png');
