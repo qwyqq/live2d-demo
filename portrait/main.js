@@ -24,6 +24,8 @@ const points = new Map();
 let width, height, topSpace, bottomSpace, portraitSpan, fullSpan;
 let targetYaw = 0, targetPitch = 0, targetZoom = 1, blend = 0, speed = 0;
 let dirty = true, lost = false, exporting = false, activeUntil = .3;
+let needsResize = true;
+let nativeRatio = 1, renderRatio = 1, slowFrames = 0, fastFrames = 0;
 let waveCamera = false, priorZoom = 1;
 let noticeTimer;
 
@@ -88,11 +90,19 @@ function scale(factor) {
   activity();
 }
 
+function scheduleResize() {
+  // Resizing the WebGL buffer clears its contents. Coalesce resize and
+  // visualViewport events and do it just before the next real draw.
+  needsResize = true;
+  dirty = true;
+}
+
 function resize() {
   const viewport = window.visualViewport;
   width = document.documentElement.clientWidth;
   height = viewport?.scale === 1 ? Math.round(viewport.height) : innerHeight;
   if (!height || !width) return;
+  needsResize = false;
   const landscape = height <= 530 && width > height;
   // Reserve the *measured* controls, including safe areas in embedded mobile
   // browsers. The camera is always centred on the vertical axis of the body.
@@ -101,11 +111,40 @@ function resize() {
   topSpace = landscape ? height * .06 : width < 820 ? top + 16 : height * .071;
   bottomSpace = landscape ? height * .061 : bottom + 19;
   const aspect = width / height;
-  portraitSpan = max(506, 409 / aspect);
-  fullSpan = max(1186 / max(.48, 1 - (topSpace + bottomSpace) / height), 558 / aspect);
-  renderer.setPixelRatio(min(devicePixelRatio, 2.35, Math.sqrt(2450000 / (width * height))));
-  renderer.setSize(width, height);
+  const usable = max(.48, 1 - (topSpace + bottomSpace) / height);
+  // On a tall phone the hands are visible. Allow room down to the fingertips
+  // even if a browser bar has made the viewport a little shorter. Wider
+  // displays use a deliberate crop above the hands for the portrait.
+  const hands = 667 / usable;
+  const phone = 1 - T.MathUtils.smoothstep(aspect, .61, .72);
+  const close = max(506, 409 / aspect);
+  portraitSpan = lerp(close, max(close, hands), phone);
+  fullSpan = max(1186 / usable, 558 / aspect);
+  nativeRatio = min(devicePixelRatio, 2.35, Math.sqrt(2450000 / (width * height)));
+  renderRatio = nativeRatio;
+  slowFrames = fastFrames = 0;
+  // CSS controls the layout size. Inline pixel widths from setSize would
+  // briefly widen the mobile layout viewport after rotating to portrait.
+  if (renderer.getPixelRatio() !== renderRatio ||
+      canvas.width !== Math.floor(width * renderRatio) || canvas.height !== Math.floor(height * renderRatio)) {
+    renderer.setDrawingBufferSize(width, height, renderRatio);
+  }
   activity();
+}
+
+// A high-density phone can have several million physical pixels. Use the
+// measured frame interval rather than a device or browser allowlist. Ignore
+// isolated stalls and recover resolution slowly to prevent oscillation.
+function adaptResolution(elapsed, active) {
+  if (state.reduced || nativeRatio <= 1) return;
+  slowFrames = elapsed > 60 ? slowFrames + 1 : max(0, slowFrames - 1);
+  fastFrames = active && elapsed < 21 ? fastFrames + 1 : 0;
+  let next = renderRatio;
+  if (slowFrames >= 5) next = max(1, renderRatio * .74);
+  if (fastFrames >= 150) next = min(nativeRatio, renderRatio + .15);
+  if (next === renderRatio) return;
+  slowFrames = fastFrames = 0;
+  renderRatio = next;
 }
 
 function frameCamera(dt) {
@@ -289,6 +328,7 @@ function download(blob, name) {
 $('photo').onclick = async () => {
   $('photo').disabled = true;
   try {
+    if (renderRatio !== nativeRatio) renderer.setPixelRatio(nativeRatio);
     renderer.render(scene, camera);
     const image = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
     download(image, 'Mio.png');
@@ -298,6 +338,7 @@ $('photo').onclick = async () => {
     feedback('图片未能保存，请重试');
   } finally {
     $('photo').disabled = false;
+    if (renderer.getPixelRatio() !== renderRatio) activity();
   }
 };
 $('save').onclick = async () => {
@@ -348,6 +389,8 @@ let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   if (document.hidden || lost || exporting) { last = now; return; }
+  if (needsResize) resize();
+  if (needsResize) return;
   const active = state.time < activeUntil || points.size || state.spin || state.talk;
   const gesture = state.time - state.wave < 3.16 || state.time - state.turn < 5.55 || state.time - state.tap < 1.23;
   if (state.reduced && !dirty && !gesture && !points.size && !state.spin && !state.talk) {
@@ -356,6 +399,10 @@ function frame(now) {
   }
   const elapsed = now - last;
   if (!dirty && elapsed < (active ? 14 : 31)) return;
+  if (!$('photo').disabled) {
+    if (!dirty || points.size) adaptResolution(elapsed, active);
+    if (renderer.getPixelRatio() !== renderRatio) renderer.setPixelRatio(renderRatio);
+  }
   const dt = clamp(elapsed / 1000, 0, .18);
   last = now;
   state.time += dt;
@@ -381,17 +428,17 @@ canvas.addEventListener('webglcontextlost', e => {
 });
 canvas.addEventListener('webglcontextrestored', () => {
   lost = false;
-  resize();
+  scheduleResize();
 });
-reduce.addEventListener('change', () => { state.reduced = reduce.matches; activity(); });
+reduce.addEventListener('change', () => { state.reduced = reduce.matches; scheduleResize(); });
 document.addEventListener('visibilitychange', () => {
   last = performance.now();
   points.clear();
   speed = 0;
   activity();
 });
-addEventListener('resize', resize);
-window.visualViewport?.addEventListener('resize', resize);
+addEventListener('resize', scheduleResize);
+window.visualViewport?.addEventListener('resize', scheduleResize);
 // Stable links for checking a specific silhouette, including on phones.
 const query = new URLSearchParams(location.search);
 const views = new Map([['left', -PI / 2], ['right', PI / 2], ['back', PI], ['front', 0]]);
@@ -401,7 +448,6 @@ if (query.get('full') === '1') {
   blend = 1;
   $('hint').classList.add('away');
 }
-resize();
 stars();
 setTimeout(() => $('hint').classList.add('away'), 5500);
 requestAnimationFrame(frame);

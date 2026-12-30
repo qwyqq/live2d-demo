@@ -69,11 +69,12 @@ async function download(page, selector, file) {
   await (await dl).saveAs(file);
 }
 
-async function alphaBox(path) {
+async function alphaBox(path, includeColumn = () => true) {
   const {data,info} = await sharp(path).ensureAlpha().raw().toBuffer({resolveWithObject:true});
   let left=info.width, right=0, top=info.height, bottom=0;
   for (let i=3; i<data.length; i+=4) if (data[i] > 120) {
     const n=(i-3)/4, x=n%info.width, y=Math.floor(n/info.width);
+    if (!includeColumn(x)) continue;
     left = Math.min(x,left);
     right = Math.max(x,right);
     top = Math.min(y,top);
@@ -120,9 +121,25 @@ async function alphaBox(path) {
     assert.equal(await page.locator('body').getAttribute('data-sky'), 'paper');
     await page.tap('#reset');
 
-    for (const [width,height] of [[320,568],[844,390],[1280,800],[390,844]]) {
+    for (const [width,height] of [[320,568],[844,390],[410,806],[1280,800],[390,844]]) {
       await page.setViewportSize({width,height});
-      await page.waitForFunction(w => document.querySelector('canvas').clientWidth === w, width);
+      await page.waitForFunction(([w,h]) => {
+        const canvas = document.querySelector('#stage canvas');
+        return canvas.width === w && canvas.height === h && canvas.clientWidth === w;
+      }, [width,height]);
+      if (width === 410) {
+        // On returning to portrait, the fingertips should clear the bottom
+        // controls. These outer strips exclude the skirt and legs.
+        const file = 'debug/mio-portrait.png';
+        await download(page, '#photo', file);
+        const dock = await page.locator('footer').evaluate(el => el.getBoundingClientRect().top);
+        for (const strip of [x => x < 68, x => x >= width - 68]) {
+          const hand = await alphaBox(file, strip);
+          assert.ok(hand.bottom < dock - 6 && hand.bottom > dock - 70,
+            'Hands should end above the dock after device rotation');
+        }
+        console.log('PASS portrait framing after landscape');
+      }
       await page.tap('#more');
       await layout(page, true);
       await page.keyboard.press('Escape');
