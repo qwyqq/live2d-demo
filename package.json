@@ -6,14 +6,17 @@
   "scripts": {
     "test": "node tracking.test.cjs && node animation.test.cjs && node arms.test.cjs && node performance.test.cjs && node render.test.cjs && node mobile.test.cjs && node timing.test.cjs && node depth.test.cjs",
     "build": "node build_live2d.mjs",
-    "soak": "node soak.test.cjs"
+    "soak": "node soak.test.cjs",
+    "build:3d": "node studio3d/build.mjs",
+    "test:3d": "npm run build:3d && node studio3d.test.cjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "three": "^0.180.0"
   },
   "devDependencies": {
     "playwright-core": "^1.66.1"

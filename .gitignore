@@ -4,3 +4,4 @@ layers/
 dist/
 gh-pages-deploy/
 *.log
+studio3d/vendor/

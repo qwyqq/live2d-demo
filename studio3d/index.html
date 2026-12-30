@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>星野 澪 · 3D 试衣间</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 38%,#564965,#28263f 58%,#161725);color:#fff6fa;font:14px system-ui,sans-serif;overflow:hidden}
+canvas{display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+header,footer,aside{position:fixed;z-index:1}header{top:5%;left:5%;pointer-events:none}small{font:11px monospace;letter-spacing:3px;color:#f3b8cd}h1{letter-spacing:4px;margin:9px 0;font-size:32px}p{color:#cec7df;font-size:12px}
+footer,aside{display:flex;gap:5px;background:#19162bd9;border:1px solid #ffffff21;border-radius:20px;padding:6px;backdrop-filter:blur(12px)}
+footer{bottom:max(3%,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}aside{right:4%;top:50%;transform:translateY(-50%);flex-direction:column}
+button{cursor:pointer;white-space:nowrap;font:inherit;border:0;border-radius:14px;background:transparent;color:#efe9ff;padding:12px 17px}
+button:hover{background:#ffffff15}button[aria-pressed=true]{background:#ffc2d6;color:#321e33}#error{position:absolute;top:40%;width:100%;text-align:center}
+@media(max-width:720px){header{top:2%}h1{font-size:20px;margin:3px 0}p{display:none}aside{flex-direction:row;top:2%;right:3%;transform:none}button{font-size:12px;padding:11px 9px}small{font-size:9px;letter-spacing:1px}}
+@media(max-height:500px){header{top:2%}p,small{display:none}footer{bottom:1%}button{padding:8px}}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script></head>
+<body><header><small>MIO / 01 · 3D</small><h1>星野 澪</h1><p>拖动旋转 · 滚轮或双指缩放</p></header>
+<aside><button id="spin" aria-pressed="false">环绕</button><button id="close" aria-pressed="false">特写</button><button id="reset">复位</button></aside>
+<footer><button id="wave">挥手</button><button id="smile" aria-pressed="false">微笑</button><button id="style">衣色</button><button id="hair">发色</button><button id="save">导出 GLB</button></footer>
+<div id="error">正在加载三维模型…</div><script type="module" src="./main.js"></script></body></html>
