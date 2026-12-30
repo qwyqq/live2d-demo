@@ -5,7 +5,7 @@
 - **在线预览**：https://qwyqq.github.io/live2d-demo/?lang=zh
 
 ## 目录结构
-- `index.html`：打包好的单文件成品（GitHub Pages 直接发布入口）
+- `index.html`：3D 首页，自动进入 `studio3d/`。原 2.5D 单文件保存在 `live2d.html`
 - `build_live2d.mjs`：图层抠像、双臂/侧发拆分、地标校准与单文件打包脚本
 - `viewer/`：WebGL 运行时与界面源码（`template.html`、`runtime.js`、`extras.js`、`i18n.js`）
 - `raw/`：Nano Banana 生成的原画与分层素材
@@ -16,18 +16,18 @@
 
 ## 本地 / 云端（Codespaces）修改并重新打包
 
-使用 Node.js 20.9 或更高版本。修改 `viewer/` 或素材后，重新打包并更新根目录的 GitHub Pages 入口。
+使用 Node.js 20.9 或更高版本。修改 `viewer/` 或素材后，重新打包并更新2.5D 页面。
 
 ```bash
 npm ci
 npm run build
-cp dist/index.html index.html
+cp dist/index.html live2d.html
 npm test
 ```
 
 ## 动画回归测试
 
-`npm test` 会检查动捕、手势、换装、手臂动作、情绪、待机、口型、WebGL 上传量、手机布局和低帧率动画计时。浏览器测试直接加载根目录的 `index.html`，截图保存在 `debug/`。需要已安装的 Chrome 或 Chromium，可以通过环境变量 `CHROME_PATH` 指定可执行文件。动捕测试使用模拟输入，无需打开真实摄像头或麦克风。
+`npm test` 会检查动捕、手势、换装、手臂动作、情绪、待机、口型、WebGL 上传量、手机布局和低帧率动画计时。浏览器测试直接加载根目录的 `live2d.html`，截图保存在 `debug/`。需要已安装的 Chrome 或 Chromium，可以通过环境变量 `CHROME_PATH` 指定可执行文件。动捕测试使用模拟输入，无需打开真实摄像头或麦克风。
 
 - `node render.test.cjs /path/to/original.html` 在同一浏览器内对比两个版本的待机、眨眼、网格和图层拆解画面，检查画面是否一致并输出逐帧缓冲区上传次数和字节数。适用于预期画面不变的渲染优化。
 - `npm run soak -- 20` 运行 20 分钟，循环切换横竖屏、服装、动作和待机状态，检查动画时钟、顶点数据、图层数量及 WebGL 错误。

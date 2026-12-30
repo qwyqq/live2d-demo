@@ -49,7 +49,7 @@ async function measure(browser, path) {
 (async () => {
   const browser = await launchBrowser();
   try {
-    const current = await measure(browser, 'index.html');
+    const current = await measure(browser, 'live2d.html');
     assert.ok(current.every(f => f.calls <= 21 && f.bytes < 74000), "Default rig buffer upload budget exceeded");
     console.table(current.map(({ hash, ...row }) => row));
     if (process.argv[2]) {

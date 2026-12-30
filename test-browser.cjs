@@ -11,7 +11,7 @@ module.exports = function launchBrowser() {
 };
 
 // Serve only the bundled demo in memory, without a file:// permission or a server.
-module.exports.openDemo = async function openDemo(page, path = 'index.html') {
+module.exports.openDemo = async function openDemo(page, path = 'live2d.html') {
   const url = 'http://localhost/index.html?lang=zh';
   await page.route(url, route => route.fulfill({ path, contentType: 'text/html; charset=utf-8' }));
   await page.goto(url);
