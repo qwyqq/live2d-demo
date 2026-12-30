@@ -2,16 +2,16 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>星野 澪 · 原画立体版</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 38%,#564965,#28263f 58%,#161725);color:#fff6fa;font:14px system-ui,sans-serif;overflow:hidden}
-canvas{display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+*{box-sizing:border-box}html,body{height:100%;width:100%}body{margin:0;background:radial-gradient(ellipse at 50% 38%,#564965,#28263f 58%,#161725);color:#fff6fa;font:14px system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;z-index:0;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
 header,footer,aside{position:fixed;z-index:1}header{top:5%;left:5%;pointer-events:none}small{font:11px monospace;letter-spacing:3px;color:#f3b8cd}h1{letter-spacing:4px;margin:9px 0;font-size:32px}p{color:#cec7df;font-size:12px}
 footer,aside{display:flex;gap:5px;background:#19162bd9;border:1px solid #ffffff21;border-radius:20px;padding:6px;backdrop-filter:blur(12px)}
 footer{bottom:max(3%,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}aside{right:4%;top:50%;transform:translateY(-50%);flex-direction:column}
 button{cursor:pointer;white-space:nowrap;font:inherit;border:0;border-radius:14px;background:transparent;color:#efe9ff;padding:12px 17px}
-button:hover{background:#ffffff15}button[aria-pressed=true]{background:#ffc2d6;color:#321e33}#error{position:absolute;top:40%;width:100%;text-align:center}
+button:hover{background:#ffffff15}button[aria-pressed=true]{background:#ffc2d6;color:#321e33}#error{z-index:3;position:absolute;top:40%;width:100%;text-align:center}
 @media(max-width:720px){header{top:2%}h1{font-size:20px;margin:3px 0}p{display:none}aside{flex-direction:row;top:2%;right:3%;transform:none}button{font-size:12px;padding:11px 9px}small{font-size:9px;letter-spacing:1px}}
 @media(max-height:500px){header{top:2%}p,small{display:none}footer{bottom:1%}button{padding:8px}}
-nav{position:fixed;left:5%;bottom:5%;display:flex;gap:16px}a{color:#dfd3e6;text-decoration:none;font-size:12px}a:hover{color:#ffc2d6}
+nav{z-index:2;position:fixed;left:5%;bottom:5%;display:flex;gap:16px}a{color:#dfd3e6;text-decoration:none;font-size:12px}a:hover{color:#ffc2d6}
 @media(max-width:900px){nav{bottom:calc(max(3%,env(safe-area-inset-bottom)) + 60px);left:50%;transform:translateX(-50%);white-space:nowrap;background:#201a3288;border-radius:12px;padding:5px 12px}}
 @media(max-height:500px){nav{left:2%;transform:none;bottom:3%}}
 @media(max-width:370px){button{padding:10px 6px}}
@@ -21,4 +21,4 @@ nav{position:fixed;left:5%;bottom:5%;display:flex;gap:16px}a{color:#dfd3e6;text-
 <aside><button id="spin" aria-pressed="false">环绕</button><button id="close" aria-pressed="false">全身</button><button id="reset">复位</button></aside>
 <footer><button id="turn">左右转头</button><button id="smile" aria-pressed="false">微笑</button><button id="talk" aria-pressed="false">说话</button><button id="wave">挥手</button><button id="save">GLB</button></footer>
 <nav><a href="../live2d.html?lang=zh">2.5D 动捕</a><a href="../studio3d/">手办版</a></nav>
-<div id="error">正在加载三维模型…</div><script type="module" src="./main.js"></script></body></html>
+<div id="error">正在加载三维模型…</div><script type="module" src="./main.js?v=profile2"></script></body></html>

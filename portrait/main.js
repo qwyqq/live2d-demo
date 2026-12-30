@@ -1,6 +1,6 @@
 import * as T from '../studio3d/vendor/three.module.min.js';
 import {GLTFExporter} from '../studio3d/vendor/GLTFExporter.js';
-import {build} from './mesh.js';
+import {build} from './mesh.js?v=profile2';
 const $=id=>document.getElementById(id);
 const scene=new T.Scene(),camera=new T.OrthographicCamera(-200,200,200,-200,1,6000);
 const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
@@ -15,9 +15,14 @@ function light(c,p,x,y,z){
 light(0xfff4ee,.85,-4,6,6);light(0xd1ccff,1.25,4,4,-5);
 let yaw=0,pitch=0,zoom=1,spin=false,smile=false,full=false,talk=false,wave=-10,turn=-10,t=0;
 function resize(){
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+  const viewport=window.visualViewport;
+  const width=document.documentElement.clientWidth;
+  const height=viewport && viewport.scale===1 ? Math.round(viewport.height) : innerHeight;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(width,height);
 }
 resize();addEventListener('resize',resize);
+window.visualViewport?.addEventListener('resize',resize);
 function pressed(id,on){$(id).setAttribute('aria-pressed',String(on));return on}
 $('spin').onclick=()=>spin=pressed('spin',!spin);
 $('smile').onclick=()=>smile=pressed('smile',!smile);
@@ -52,7 +57,7 @@ function frame(now){
   const dt=Math.min(.1,(now-last)/1000);last=now;t+=dt;
   if(spin)yaw+=dt*.5;
   blend+=((full?1:0)-blend)*(1-Math.exp(-dt*10));
-  const ratio=innerWidth/innerHeight;
+  const ratio=canvas.clientWidth/canvas.clientHeight;
   const portrait=Math.max(475,378/ratio),whole=Math.max(innerWidth<901?1770:1530,598/ratio);
   const span=T.MathUtils.lerp(portrait,whole,blend)/zoom;
   const target=T.MathUtils.lerp(Math.max(312,140+portrait*.34),innerWidth<901?780:754,blend);

@@ -19,6 +19,11 @@ const assert = require('node:assert/strict');
     await page.waitForSelector('canvas');
     await page.waitForSelector('#error',{state:'hidden'});
     fs.mkdirSync('debug',{recursive:true});
+    const layout=await page.evaluate(()=>['canvas','aside','footer','nav'].map(sel=>{
+      const b=document.querySelector(sel).getBoundingClientRect();
+      return b.left>=-1 && b.right<=innerWidth+1 && b.top>=-1 && b.bottom<=innerHeight+1;
+    }));
+    assert.ok(layout.every(Boolean),'mobile controls or canvas outside viewport');
     await page.screenshot({path:'debug/mio-phone.png'});
     const dl=page.waitForEvent('download',{timeout:60000});
     await page.dispatchEvent('#save','click');

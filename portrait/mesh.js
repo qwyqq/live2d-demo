@@ -77,6 +77,25 @@ function volume(parent,part,rows,depth,origin,options={}){
   }
   return pieces;
 }
+// Sweep elliptical rings along a strand. Colour follows its circumference,
+// so a profile view never samples a mirrored strip of the front illustration.
+function strand(parent,name,sections,tint=1){
+  const curves=[0,2,3,4].map(k=>new T.SplineCurve(sections.map(r=>new T.Vector2(r[1],r[k]))));
+  const colors=[],base=new T.Color(0x393750),shine=new T.Color(0x80789f);
+  const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  const mesh=grid(parent,name,mat,49,32,(s,j)=>{
+    const t=j/48,a=s*2*Math.PI;
+    const [x,z,w,d]=curves.map(c=>c.getPoint(t));
+    const band=Math.exp(-(((t-.27-.032*Math.cos(3*a))/.055)**2));
+    const stripe=.5+.5*Math.cos(6*a+.8*Math.sin(t*5));
+    const highlight=.24*stripe+.65*band*(.6+.4*stripe)+.18*Math.exp(-(((t-.8)/.16)**2));
+    const color=base.clone().lerp(shine,highlight).multiplyScalar(tint*(.84+.16*Math.cos(a)));
+    colors.push(...color.toArray());
+    return [x.y+Math.max(.05,w.y)*Math.sin(a),x.x,z.y+Math.max(.05,d.y)*Math.cos(a),s,t];
+  });
+  mesh.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  return mesh;
+}
 function faceTextures(){
   const base=art.head_base,b=base.crop;
   const draw=(ctx,key,scale=1)=>{
@@ -105,7 +124,7 @@ export async function build(){
     p.im=new Image();p.im.src=p.src;await p.im.decode();
   }));
   const root=new T.Group(),body=group(root,'Torso'),head=group(body,'Head',0,-258,0);
-  const frame=[mid,258,0],maps=faceTextures(),skin=material(maps(false,false,0),true);
+  const maps=faceTextures(),skin=material(maps(false,false,0),true);
   const hairMat=material(texture(art.front_hair.im));
   // Cross sections are [height, half width, temple depth, front, rear].
   // Their front UVs project directly into the source, independently of depth.
@@ -121,7 +140,8 @@ export async function build(){
         let [u,v]=sign>0?[(x-b.x)/b.w,(y-b.y)/b.h]:rearUV(s,y,x);
         if(sign>0 && name==='Face'){
           const inward=(1-smooth(Math.cos(a),0,.42))*smooth(y,258,274)*(1-smooth(y,323,352));
-          u+=(.5-u)*.19*inward;
+          u+=(.5-u)*.22*inward;
+          if(y>320)u+=(.5-u)*.29*smooth(y,310,340)*(1-smooth(Math.cos(a),0,.55));
         }
         return [x-mid,y-258,z,u,v];
       });
@@ -141,33 +161,23 @@ export async function build(){
     [295,79,-2,69,-77],[316,67,-6,49,-63],[331,46,-11,27,-47],[342,.3,-20,-20,-20]
   ];
   const fringeMat=material(texture(fringe.im),true);
-  loft('Crown',crown,fringe,fringeMat,hairMat,(s,y,x)=>[
-    .5+(x-mid)/330,.09+.26*(y-145)/197
-  ]);
-  // Side panels conceal the return of the hair shell behind each ear.
-  for(const side of [-1,1]){
-    const ear=new T.Mesh(new T.SphereGeometry(1,24,16),new T.MeshLambertMaterial({color:0xffd9c9}));
-    ear.position.set(side*66,-28,18);ear.scale.set(8,14,7);head.add(ear);
-    // The fringe image stops at eyebrow height. Wrap the cropped edge
-    // behind the temples using the painted crown.
-
-    grid(head,'Temple',41,18,(s,j)=>{
-      const t=j/40;
-      const y=234+100*t;
-      const radius=87-42*t**2;
-      const a=s*(.54+.24*Math.sin(Math.PI*t))-.18;
-      return [side*radius*Math.cos(a),258-y,radius*Math.sin(a)-17*t*t,
-        .31+.38*(side<0?s:1-s),.16+t*.21];
-    });
-  }
+  loft('Crown',crown,fringe,fringeMat,hairMat,(s,y,x)=>{
+    const seam=(1-smooth(Math.sin(s*Math.PI),0,.48))*(1-smooth(y,175,219));
+    return [T.MathUtils.lerp(.5+(x-mid)/330,(x-fringe.crop.x)/fringe.crop.w,seam),
+      T.MathUtils.lerp(.09+.26*(y-145)/197,(y-fringe.crop.y)/fringe.crop.h,seam)];
+  });
   const locks=[],arms=[];
   for(const s of [-1,1]){
     const suffix=s<0?'l':'r';
-    const lock=art['side_lock_'+suffix],tail=art['hair_tail_'+suffix];
-    volume(head,lock,scan(lock,253,377),(x,y,r,h,sign)=>41+smooth(y,272,370)*11+sign*h*r*.66,frame,{cut:true});
-    const pivot=[mid+s*80,212,-32];
+    // Overlap the painted fringe with swept temple hair down to the nape.
+    const sweep=(parent,id,pts,k)=>strand(parent,id+'_'+suffix,pts.map(([x,y,...r])=>[x*s,parent===head?y:-y,...r]),k);
+    sweep(head,'Temple',[[43,-99,3,1,1],[70,-71,2,12,30],[79,-30,1,12,39],[78,7,0,12,38],[68,43,-10,10,28],[47,72,-22,2,4]],.94);
+    sweep(head,'Sideburn',[[74,-57,19,2,2],[80,-22,25,9,13],[75,12,30,11,13],[69,49,35,8,10],[58,88,40,5,6],[41,114,44,.2,.2]],1.04);
+    sweep(head,'Wisp',[[74,-16,36,2,3],[66,24,40,4,5],[59,47,48,3,3],[45,63,54,.1,.1]],1.14);
     const tie=group(head,'Tail_'+suffix,s*80,46,-32);
-    volume(tie,tail,scan(tail,194,535),(x,y,r,h,sign)=>-32+sign*h*r*.82,pivot,{cut:true});
+    sweep(tie,'Ponytail',[[10,16,0,.3,.3],[17,9,-2,14,15],[35,-29,-3,23,24],[41,-109,-6,21,22],[62,-199,-10,23,19],[83,-262,-2,15,14],[76,-296,14,8,9],[49,-317,28,.1,.1]]);
+    sweep(tie,'Inner',[[10,9,0,1,1],[15,-21,12,14,14],[21,-115,9,12,13],[30,-194,12,12,13],[55,-249,24,10,9],[57,-280,32,5,6],[46,-301,41,.1,.1]],1.18);
+    sweep(tie,'Outer',[[16,9,-4,1,1],[38,-27,-16,9,10],[53,-88,-21,9,9],[74,-170,-24,8,8],[101,-235,-19,6,7],[103,-266,-6,3,4],[94,-284,2,.1,.1]],.91);
     locks.push(tie);
     const arm=art['arm_'+suffix+'_sailor'],shoulder=[mid+s*92,409,-6];
     const joint=group(body,'Shoulder_'+suffix,s*92,-409,-6);
@@ -179,9 +189,19 @@ export async function build(){
   volume(body,suit,scan(suit,322,840),(x,y,r,h,sign)=>{
     const pleat=smooth(y,707,790)*Math.cos((x-mid)*.19)*3;
     const shoulder=smooth(y,361,421);
-    const radius=23+shoulder*47+smooth(y,695,831)*18;
-    return sign*h*(radius+pleat);
-  },origin,{cut:true,cols:64,rearUV:(u,v,x,y)=>y<363?[.5,v]:y<440?[.28,.076]:y<741?[.26+.06*u,.28+v*.26]:[u,v]});
+    // Separate front and back profiles. A loose blouse bridges the
+    // ribs, then hangs away from the waist before reaching the skirt.
+    const waist=smooth(y,490,609),hem=smooth(y,622,790);
+    const base=23+shoulder*33-waist*9+hem*40;
+    const u=(x-mid)/Math.max(r,1);
+    const chest=Math.exp(-(((y-483)/61)**2));
+    const drape=chest*(17+9*Math.exp(-(((Math.abs(u)-.38)/.33)**2)));
+    const collar=5*Math.exp(-(((y-416)/37)**2));
+    const bow=9*Math.exp(-(((y-474)/35)**2)-((u/.34)**2));
+    const front=base+drape+collar+bow+7*Math.exp(-(((y-553)/57)**2));
+    const back=base+9*Math.exp(-(((y-437)/82)**2))-6*smooth(y,490,600);
+    return h*((sign>0?front:-back)+sign*pleat);
+  },origin,{cut:true,cols:64,rearUV:(u,v,x,y)=>y<363?[.5,v]:y<436?[.28,.076]:y<741?[.26+.06*u,.28+v*.26]:[u,v]});
   for(const side of [-1,1]){
     volume(body,suit,scan(suit,812,1321,side),(x,y,r,h,sign)=>sign*h*r*.93+smooth(y,1260,1320)*15,origin,{cut:true});
   }
