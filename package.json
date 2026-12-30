@@ -8,7 +8,9 @@
     "build": "node build_live2d.mjs",
     "soak": "node soak.test.cjs",
     "build:3d": "node studio3d/build.mjs",
-    "test:3d": "npm run build:3d && node studio3d.test.cjs"
+    "test:3d": "npm run build:3d && node studio3d.test.cjs",
+    "build:portrait": "node portrait/build.mjs",
+    "test:portrait": "node portrait.test.cjs"
   },
   "keywords": [],
   "author": "",

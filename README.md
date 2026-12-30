@@ -5,7 +5,7 @@
 - **在线预览**：https://qwyqq.github.io/live2d-demo/?lang=zh
 
 ## 目录结构
-- `index.html`：3D 首页，自动进入 `studio3d/`。原 2.5D 单文件保存在 `live2d.html`
+- `index.html`：3D 首页，自动进入 `portrait/`。原 2.5D 单文件保存在 `live2d.html`
 - `build_live2d.mjs`：图层抠像、双臂/侧发拆分、地标校准与单文件打包脚本
 - `viewer/`：WebGL 运行时与界面源码（`template.html`、`runtime.js`、`extras.js`、`i18n.js`）
 - `raw/`：Nano Banana 生成的原画与分层素材
@@ -47,3 +47,9 @@ npm test
 模型由 Three.js 程序化构建。拖动旋转，滚轮或双指缩放，点「复位」回到正面。可切换衣服配色、发色和微笑，点「挥手」播放动作。「导出 GLB」会保存当前姿势和材质的静态模型，不含动作片段、蒙皮骨骼或 VRM 扩展。侧面和背面是根据正面造型设计的。
 
 运行 `npm run test:3d` 检查浏览器渲染和 GLB 导出，结果输出到 debug/。
+
+## 原画 3D 首页
+
+首页进入 `portrait/`。运行 `npm run build:portrait` 从 `live2d.html` 提取水手服与脸部图层。使用项目根目录作为 HTTP 服务目录，页面依赖 `studio3d/vendor/`。运行 `npm run test:portrait` 测试入口、触控和 GLB 导出。
+
+正面沿用原画。侧面和背面的深度、头发与衣服由轮廓和手工截面估算。导出的是当前姿势的静态 GLB，未包含骨骼动画。原有的换装、声音和相机动捕保留在 2.5D 入口。
