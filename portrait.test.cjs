@@ -69,6 +69,47 @@ async function download(page, selector, file) {
   await (await dl).saveAs(file);
 }
 
+async function verifyOrbit(page) {
+  const result = await page.evaluate(async () => {
+    const source = performance.getEntriesByType('resource').find(r => r.name.includes('/orbit.js'));
+    const {Orbit} = await import(source.name);
+    const T = await import('three');
+    const orbit = new Orbit();
+    const camera = new T.OrthographicCamera(-1,1,1,-1,1,6000);
+    orbit.fit(390,844,92,99);
+    const frame = spin => {
+      orbit.update(camera, 1/60, false, true, false, spin);
+      camera.updateMatrixWorld();
+    };
+    for (let i=0; i<900; i++) frame(true);
+    const turn = orbit.view.yaw * 180 / Math.PI;
+    const rotation = camera.quaternion.clone();
+    let jump = 0, error = 0;
+    for (let i=0; i<360; i++) {
+      orbit.drag(0, 530 / 180, 16, false);
+      frame(false);
+      jump = Math.max(jump, rotation.angleTo(camera.quaternion));
+      rotation.copy(camera.quaternion);
+    }
+    const tilt = orbit.view.pitch * 180 / Math.PI;
+    for (const degrees of [0, 35, 90, 120, 180, 252, 270]) {
+      orbit.goal.pitch = degrees * Math.PI / 180;
+      orbit.frame('head');
+      frame(false);
+      const point = new T.Vector3(.1, -.1, 0).unproject(camera);
+      orbit.move(1.24, 214.5, 464.2, 190, 470);
+      frame(false);
+      point.project(camera);
+      error = Math.max(error, Math.abs((1+point.x)*195 - 190), Math.abs((1-point.y)*422 - 470));
+    }
+    return {turn,tilt,jump,error};
+  });
+  assert.ok(Math.abs(result.turn - 360) < 1e-5 && Math.abs(result.tilt - 360) < 1e-5);
+  assert.ok(result.jump < .018, 'Camera flipped at a pole');
+  assert.ok(result.error < .01, 'Zoom moved the pinch centre');
+  console.log('PASS 360° yaw, pitch and pinch projection');
+}
+
 async function alphaBox(path, includeColumn = () => true) {
   const {data,info} = await sharp(path).ensureAlpha().raw().toBuffer({resolveWithObject:true});
   let left=info.width, right=0, top=info.height, bottom=0;
@@ -97,6 +138,7 @@ async function alphaBox(path, includeColumn = () => true) {
     await page.waitForSelector('#stage canvas');
     await page.waitForSelector('#error', {state:'hidden'});
     fs.mkdirSync('debug', {recursive:true});
+    await verifyOrbit(page);
     await layout(page, false);
     await page.screenshot({path:'debug/mio-phone.png'});
     await page.tap('#more');
@@ -119,6 +161,12 @@ async function alphaBox(path, includeColumn = () => true) {
     await page.tap('#more');
     await page.tap('[data-theme="paper"]');
     assert.equal(await page.locator('body').getAttribute('data-sky'), 'paper');
+    await page.tap('#reset');
+    await page.tap('#more');
+    await page.tap('[data-focus="head"]');
+    await download(page, '#photo', 'debug/mio-detail.png');
+    const detail = await alphaBox('debug/mio-detail.png');
+    assert.ok(detail.width >= 380 && detail.top > 160 && detail.top < 265, 'Head detail should fill the view');
     await page.tap('#reset');
 
     for (const [width,height] of [[320,568],[844,390],[410,806],[1280,800],[390,844]]) {

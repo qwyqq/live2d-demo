@@ -136,6 +136,26 @@ aside {
 }
 aside button { min-width: 77px; height: 42px; font-size: 13px; gap: 7px }
 aside svg { width: 19px; height: 19px }
+#spin[aria-pressed="false"] .pause, #spin[aria-pressed="true"] svg:first-child { display: none }
+#orientation {
+  position: fixed;
+  z-index: 1;
+  left: var(--left);
+  top: calc(env(safe-area-inset-top) + var(--top) + 66px);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui);
+  background: rgba(25,23,51,.69);
+  pointer-events: none;
+}
+.touchTip { display: none }
+@media (pointer: coarse) {
+  .mouseTip { display: none }
+  .touchTip { display: inline }
+}
 .dock {
   left: 50%;
   transform: translateX(-50%);
@@ -213,6 +233,7 @@ h2 { font-size: 13px; color: var(--sub); font-weight: 500; margin: 0 0 8px; lett
   footer > button, #more { width: clamp(43px, 14.1vw, 66px); height: 56px }
   .divider { height: 26px; margin: 0 3px }
   #hint { font-size: 11px; margin-bottom: 11px }
+  #orientation { left: 12px; padding: 5px 9px; font-size: 11px }
   .orbits { width: 146vw; top: 44% }
 }
 @media (max-width: 395px) {
@@ -233,6 +254,7 @@ h2 { font-size: 13px; color: var(--sub); font-weight: 500; margin: 0 0 8px; lett
   header h1 { font-size: 20px }
   header small { font-size: 9px }
   .emblem, #hint { display: none }
+  #orientation { top: calc(var(--top) + 54px); font-size: 11px }
   aside.glass { flex-direction: column; gap: 2px; padding: 4px }
   aside button { width: 52px; min-width: 0; height: 49px; flex-direction: column; font-size: 12px; gap: 2px }
   .dock { left: var(--left); transform: none }

@@ -1,7 +1,8 @@
 import * as T from 'three';
-import {build} from './mesh.js?v=atelier1';
+import {build} from './mesh.js?v=studio3';
 import {clamp, lerp, max, min, sin, cos, PI, tau} from './geometry.js';
 import {motion} from './motion.js';
+import {Orbit} from './orbit.js?v=studio3';
 
 const $ = id => document.getElementById(id);
 const scene = new T.Scene();
@@ -9,24 +10,24 @@ const camera = new T.OrthographicCamera(-200, 200, 200, -200, 1, 6000);
 const renderer = new T.WebGLRenderer({antialias: true, alpha: true, powerPreference: 'low-power'});
 const canvas = renderer.domElement;
 canvas.tabIndex = 0;
-canvas.setAttribute('aria-label', '拖动旋转，双指或滚轮缩放。键盘可用方向键和加减键。');
+canvas.setAttribute('aria-label', '拖动自由旋转，双指缩放和平移，双击查看细节。方向键旋转，按住 Shift 平移，加减键缩放，空格键自动环绕。');
 $('stage').append(canvas);
 const model = await build();
 scene.add(model.root);
 const animate = motion(model);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const state = {
-  time: 0, yaw: 0, pitch: 0, zoom: 1, full: false, spin: false, smile: false, talk: false,
+  time: 0, yaw: 0, full: false, spin: false, smile: false, talk: false,
   lookX: 0, lookY: 0, turn: -10, tap: -10, wave: -10, focus: -10, talkStart: 0,
   reduced: reduce.matches
 };
 const points = new Map();
-let width, height, topSpace, bottomSpace, portraitSpan, fullSpan;
-let targetYaw = 0, targetPitch = 0, targetZoom = 1, blend = 0, speed = 0;
+const orbit = new Orbit();
+let width, height;
+let lastTap, tapReturn, showReadingUntil = -1, waveCamera = null;
 let dirty = true, lost = false, exporting = false, activeUntil = .3;
 let needsResize = true;
 let nativeRatio = 1, renderRatio = 1, slowFrames = 0, fastFrames = 0;
-let waveCamera = false, priorZoom = 1;
 let noticeTimer;
 
 function activity(seconds = .9) {
@@ -49,8 +50,19 @@ function setFlag(id, key, enabled) {
 function frameFull(enabled) {
   setFlag('close', 'full', enabled);
   $('close').title = enabled ? '切回半身' : '显示全身';
-  targetZoom = 1;
-  waveCamera = false;
+  $('close').querySelector('span').textContent = enabled ? '半身' : '全身';
+  orbit.frame(enabled ? 'full' : 'portrait');
+  tapReturn = null;
+  waveCamera = null;
+}
+
+function spinning(enabled) {
+  if (!enabled && state.spin) orbit.goal.yaw = orbit.view.yaw;
+  orbit.speed = 0;
+  setFlag('spin', 'spin', enabled);
+  $('spin').title = enabled ? '暂停自动旋转' : '自动旋转 360°';
+  $('spin').querySelector('span').textContent = enabled ? '暂停' : '360°';
+  showReadingUntil = state.time + 1.35;
 }
 
 function menu(open) {
@@ -64,29 +76,37 @@ function reset() {
   setFlag('smile', 'smile', false);
   setFlag('talk', 'talk', false);
   state.focus = state.wave = state.turn = state.tap = -10;
-  targetYaw = state.yaw - Math.atan2(sin(state.yaw), cos(state.yaw));
-  targetPitch = 0;
+  orbit.angle(0);
+  showReadingUntil = -1;
+  lastTap = null;
   menu(false);
 }
 
 function cancelOrbit() {
-  if (state.spin) setFlag('spin', 'spin', false);
-  speed = 0;
-  targetYaw = state.yaw;
+  if (state.spin) spinning(false);
+  orbit.speed = 0;
 }
 
 function angle(degrees) {
   cancelOrbit();
-  const delta = degrees * PI / 180 - state.yaw;
-  targetYaw = state.yaw + Math.atan2(sin(delta), cos(delta));
-  targetPitch = 0;
+  orbit.angle(degrees);
   state.turn = state.focus = -10;
-  activity(1.3);
+  showReadingUntil = state.time + 1.5;
+  activity(1.6);
 }
 
-function scale(factor) {
-  targetZoom = clamp(targetZoom * factor, .69, 2.35);
-  waveCamera = false;
+function focusRegion(name) {
+  frameFull(false);
+  orbit.frame(name);
+  orbit.level();
+  menu(false);
+  activity(1.5);
+}
+
+function move(factor, x = width / 2, y = height / 2, nextX = x, nextY = y) {
+  orbit.move(factor, x, y, nextX, nextY);
+  tapReturn = null;
+  waveCamera = null;
   activity();
 }
 
@@ -105,21 +125,12 @@ function resize() {
   needsResize = false;
   const landscape = height <= 530 && width > height;
   // Reserve the *measured* controls, including safe areas in embedded mobile
-  // browsers. The camera is always centred on the vertical axis of the body.
+  // browsers. Pan and zoom use the same available viewport as the presets.
   const top = document.querySelector('aside').getBoundingClientRect().bottom;
   const bottom = height - document.querySelector('footer').getBoundingClientRect().top;
-  topSpace = landscape ? height * .06 : width < 820 ? top + 16 : height * .071;
-  bottomSpace = landscape ? height * .061 : bottom + 19;
-  const aspect = width / height;
-  const usable = max(.48, 1 - (topSpace + bottomSpace) / height);
-  // On a tall phone the hands are visible. Allow room down to the fingertips
-  // even if a browser bar has made the viewport a little shorter. Wider
-  // displays use a deliberate crop above the hands for the portrait.
-  const hands = 667 / usable;
-  const phone = 1 - T.MathUtils.smoothstep(aspect, .61, .72);
-  const close = max(506, 409 / aspect);
-  portraitSpan = lerp(close, max(close, hands), phone);
-  fullSpan = max(1186 / usable, 558 / aspect);
+  const topSpace = landscape ? height * .06 : width < 820 ? top + 16 : height * .071;
+  const bottomSpace = landscape ? height * .061 : bottom + 19;
+  orbit.fit(width, height, topSpace, bottomSpace);
   nativeRatio = min(devicePixelRatio, 2.35, Math.sqrt(2450000 / (width * height)));
   renderRatio = nativeRatio;
   slowFrames = fastFrames = 0;
@@ -148,42 +159,24 @@ function adaptResolution(elapsed, active) {
 }
 
 function frameCamera(dt) {
-  const ease = rate => state.reduced ? 1 : 1 - Math.exp(-dt * rate);
-  if (state.spin) targetYaw += dt * .47;
-  if (!points.size && speed !== 0) {
-    targetYaw += speed * dt;
-    speed *= Math.exp(-dt * 6.9);
-    if (Math.abs(speed) < .008) speed = 0;
-  }
-  state.yaw += (targetYaw - state.yaw) * ease(points.size ? 28 : 9.5);
-  state.pitch += (targetPitch - state.pitch) * ease(12);
-  state.zoom += (targetZoom - state.zoom) * ease(14);
-  blend += ((state.full ? 1 : 0) - blend) * ease(8.6);
-
-  const margin = topSpace / height;
-  const portraitCenter = 142 + (.5 - margin) * portraitSpan;
-  const fullCenter = 727.5 + (bottomSpace - topSpace) / (2 * height) * fullSpan;
-  const zoomAnchor = lerp(271, 472, blend);
-  const center = lerp(portraitCenter, fullCenter, blend);
-  const span = lerp(portraitSpan, fullSpan, blend) / state.zoom;
-  const y = zoomAnchor + (center - zoomAnchor) / state.zoom;
-  const pitch = state.pitch + blend * .045;
-  camera.left = -span * width / height / 2;
-  camera.right = -camera.left;
-  camera.top = span / 2;
-  camera.bottom = -camera.top;
-  camera.updateProjectionMatrix();
-  camera.position.set(0, -y + 2000 * sin(pitch), 2000 * cos(pitch));
-  camera.lookAt(0, -y, 0);
-  model.root.rotation.y = state.yaw;
-
+  const v = orbit.update(camera, dt, !orbit.preset, state.reduced, points.size, state.spin);
+  model.root.rotation.y = state.yaw = v.yaw;
   const floor = $('shadow');
-  floor.hidden = y + span / 2 < 1260;
+  const elevation = cos(v.pitch);
+  const footY = .5 + ((1311 - v.y) * elevation - v.z * sin(v.pitch)) / v.span;
+  floor.hidden = footY > 1.05 || elevation < .88 || sin(v.pitch) < -.035;
   if (!floor.hidden) {
-    floor.style.left = '50%';
-    floor.style.top = (height * (.5 + (1311 - y) * cos(pitch) / span)) + 'px';
-    floor.style.width = 361 * height / span + 'px';
-    floor.style.height = (38 + 115 * Math.abs(pitch)) * height / span + 'px';
+    floor.style.left = width / 2 - v.x * height / v.span + 'px';
+    floor.style.top = height * footY + 'px';
+    floor.style.width = 361 * height / v.span + 'px';
+    floor.style.height = (38 + 115 * Math.abs(sin(v.pitch))) * height / v.span + 'px';
+    floor.style.opacity = T.MathUtils.smoothstep(elevation, .88, .98);
+  }
+  const readout = $('orientation');
+  readout.hidden = !state.spin && !points.size && state.time >= showReadingUntil;
+  if (!readout.hidden) {
+    const label = orbit.reading();
+    if (readout.textContent !== label) readout.textContent = label;
   }
 }
 
@@ -194,17 +187,21 @@ function track(e) {
   activity(.55);
 }
 
-const separation = () => {
+function pinch() {
   const [a,b] = points.values();
-  return Math.hypot(a.x - b.x, a.y - b.y);
-};
+  return {x:(a.x + b.x) / 2, y:(a.y + b.y) / 2, length:Math.hypot(a.x - b.x, a.y - b.y)};
+}
+
+canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointerdown', e => {
-  if (e.button !== 0 || points.size >= 2) return;
+  if (e.button > 2 || points.size >= 2 || !width) return;
   canvas.setPointerCapture(e.pointerId);
+  const pan = e.button !== 0 || e.shiftKey;
+  const stop = state.spin;
   cancelOrbit();
-  const p = {x:e.clientX, y:e.clientY, time:e.timeStamp, distance:0};
-  points.set(e.pointerId, p);
-  if (points.size === 2) for (const pointer of points.values()) pointer.distance = Infinity;
+  points.set(e.pointerId, {x:e.clientX, y:e.clientY, time:e.timeStamp, distance:0, pan,
+    canTap:!pan && !stop, multi:false});
+  if (points.size === 2) for (const p of points.values()) p.multi = true;
   activity();
 });
 canvas.addEventListener('pointermove', e => {
@@ -213,22 +210,22 @@ canvas.addEventListener('pointermove', e => {
     if (e.pointerType === 'mouse' && !state.reduced && !points.size) track(e);
     return;
   }
-  const old = points.size === 2 ? separation() : 0;
+  const old = points.size === 2 ? pinch() : null;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
   p.distance += Math.hypot(dx, dy);
   const deltaTime = clamp(e.timeStamp - p.time, 8, 90);
   p.x = e.clientX;
   p.y = e.clientY;
   p.time = e.timeStamp;
-  if (points.size === 2) {
-    const next = separation();
-    if (old > 6 && next > 6) scale(next / old);
-    speed = 0;
+  if (old) {
+    const next = pinch();
+    const factor = old.length > 6 && next.length > 6 ? next.length / old.length : 1;
+    move(factor, old.x, old.y, next.x, next.y);
+    orbit.speed = 0;
+  } else if (p.pan || p.multi) {
+    move(1, p.x - dx, p.y - dy, p.x, p.y);
   } else {
-    const delta = PI * dx / clamp(width * .86, 290, 505);
-    targetYaw += delta;
-    targetPitch = clamp(targetPitch + dy * .0038, -.075, .35);
-    speed = lerp(speed, clamp(delta * 1000 / deltaTime, -3.7, 3.7), .45);
+    orbit.drag(dx, dy, deltaTime, !state.reduced);
   }
   activity();
 });
@@ -236,24 +233,36 @@ function release(e) {
   const p = points.get(e.pointerId);
   if (!p) return;
   points.delete(e.pointerId);
-  if (e.type !== 'pointerup' || state.reduced || e.timeStamp - p.time > 68 || p.distance < 8) speed = 0;
-  if (e.type === 'pointerup' && p.distance < 7 && !points.size) {
-    state.tap = state.time;
-    track(e);
-  }
+  if (e.type !== 'pointerup' || state.reduced || e.timeStamp - p.time > 68 || p.distance < 8) orbit.speed = 0;
+  if (e.type === 'pointerup' && p.canTap && !p.multi && p.distance < 7 && !points.size) {
+    if (lastTap && e.timeStamp - lastTap.time < 370 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 28) {
+      if (orbit.preset) {
+        const from = orbit.preset;
+        move(2.35, p.x, p.y, width / 2, height / 2);
+        tapReturn = from;
+      } else {
+        orbit.frame(tapReturn || (state.full ? 'full' : 'portrait'));
+        tapReturn = null;
+      }
+      state.tap = state.focus = -10;
+      lastTap = null;
+    } else {
+      state.tap = state.time;
+      lastTap = {x:p.x, y:p.y, time:e.timeStamp};
+      track(e);
+    }
+  } else lastTap = null;
+  showReadingUntil = p.distance > 6 ? state.time + 1.15 : -1;
   activity(1.65);
 }
-for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(name, release);
+for (const name of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(name, release);
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
-  scale(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 16 : 1), -240, 240) * .0015));
+  move(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 16 : 1), -240, 240) * .0015), e.clientX, e.clientY);
   $('hint').classList.add('away');
 }, {passive:false});
 
-$('spin').onclick = () => {
-  speed = 0;
-  setFlag('spin', 'spin', !state.spin);
-};
+$('spin').onclick = () => spinning(!state.spin);
 $('smile').onclick = () => setFlag('smile', 'smile', !state.smile);
 $('talk').onclick = () => {
   state.talkStart = state.time;
@@ -269,12 +278,16 @@ $('turn').onclick = () => {
 $('wave').onclick = () => {
   state.wave = state.time;
   // Give the raised hand room, then restore the framing the user chose.
-  if (!state.full) {
-    priorZoom = targetZoom;
+  if (!state.full || orbit.preset !== 'full') {
+    const previous = {preset:orbit.preset, full:state.full, goal:{...orbit.goal}};
     frameFull(true);
-    waveCamera = true;
+    waveCamera = previous;
   }
   activity(4.2);
+};
+$('regions').onclick = e => {
+  const choice = e.target.closest('[data-focus]');
+  if (choice) focusRegion(choice.dataset.focus);
 };
 $('more').onclick = () => menu($('options').hidden);
 $('angles').onclick = e => {
@@ -304,10 +317,17 @@ document.addEventListener('keydown', e => {
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   if (e.key.startsWith('Arrow') && e.target === canvas) {
     cancelOrbit();
-    targetYaw += e.key === 'ArrowLeft' ? -.23 : e.key === 'ArrowRight' ? .23 : 0;
-    targetPitch = clamp(targetPitch + (e.key === 'ArrowUp' ? .06 : e.key === 'ArrowDown' ? -.06 : 0), -.075, .35);
-  } else if (e.key === '+' || e.key === '=') scale(1.12);
-  else if (e.key === '-') scale(1 / 1.12);
+    const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
+    const dy = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
+    if (e.shiftKey) move(1, 0, 0, dx * 34, dy * 34);
+    else {
+      orbit.goal.yaw += dx * PI / 12;
+      orbit.goal.pitch -= dy * PI / 12;
+      showReadingUntil = state.time + 1.15;
+    }
+  } else if (e.key === ' ' && e.target === canvas) spinning(!state.spin);
+  else if (e.key === '+' || e.key === '=') move(1.16);
+  else if (e.key === '-') move(1 / 1.16);
   else if (e.key === 'Home' || e.key === 'Escape') reset();
   else return;
   e.preventDefault();
@@ -393,7 +413,7 @@ function frame(now) {
   if (needsResize) return;
   const active = state.time < activeUntil || points.size || state.spin || state.talk;
   const gesture = state.time - state.wave < 3.16 || state.time - state.turn < 5.55 || state.time - state.tap < 1.23;
-  if (state.reduced && !dirty && !gesture && !points.size && !state.spin && !state.talk) {
+  if (state.reduced && !dirty && !gesture && !points.size && !state.spin && !state.talk && $('orientation').hidden) {
     last = now;
     return;
   }
@@ -407,8 +427,14 @@ function frame(now) {
   last = now;
   state.time += dt;
   if (waveCamera && state.time - state.wave > 3.1) {
-    frameFull(false);
-    targetZoom = priorZoom;
+    const previous = waveCamera;
+    frameFull(previous.full);
+    if (previous.preset) orbit.frame(previous.preset);
+    else {
+      orbit.preset = null;
+      const {x,y,z,span} = previous.goal;
+      Object.assign(orbit.goal, {x,y,z,span});
+    }
   }
   $('turn').classList.toggle('playing', state.time - state.turn < 5.45);
   $('wave').classList.toggle('playing', state.time - state.wave < 2.95);
@@ -434,7 +460,7 @@ reduce.addEventListener('change', () => { state.reduced = reduce.matches; schedu
 document.addEventListener('visibilitychange', () => {
   last = performance.now();
   points.clear();
-  speed = 0;
+  orbit.speed = 0;
   activity();
 });
 addEventListener('resize', scheduleResize);
@@ -442,12 +468,13 @@ window.visualViewport?.addEventListener('resize', scheduleResize);
 // Stable links for checking a specific silhouette, including on phones.
 const query = new URLSearchParams(location.search);
 const views = new Map([['left', -PI / 2], ['right', PI / 2], ['back', PI], ['front', 0]]);
-if (views.has(query.get('view'))) state.yaw = targetYaw = views.get(query.get('view'));
-if (query.get('full') === '1') {
-  frameFull(true);
-  blend = 1;
-  $('hint').classList.add('away');
+if (views.has(query.get('view'))) orbit.goal.yaw = views.get(query.get('view'));
+if (query.get('full') === '1') frameFull(true);
+if ([...$('regions').children].some(b => b.dataset.focus === query.get('focus'))) {
+  focusRegion(query.get('focus'));
 }
+if (query.get('spin') === '1') spinning(true);
+if (query.has('focus') || state.full || state.spin) $('hint').classList.add('away');
 stars();
 setTimeout(() => $('hint').classList.add('away'), 5500);
 requestAnimationFrame(frame);

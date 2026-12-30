@@ -1,14 +1,17 @@
 # 星野澪 · 3D 角色展示与 Live2D 动捕
 
-[打开 3D 展示](https://qwyqq.github.io/live2d-demo/) · [查看全身侧面](https://qwyqq.github.io/live2d-demo/?view=right&full=1) · [进入 2.5D 动捕](https://qwyqq.github.io/live2d-demo/live2d.html?lang=zh)
+[打开 3D 展示](https://qwyqq.github.io/live2d-demo/) · [360° 环绕](https://qwyqq.github.io/live2d-demo/?full=1&spin=1) · [查看全身侧面](https://qwyqq.github.io/live2d-demo/?view=right&full=1) · [进入 2.5D 动捕](https://qwyqq.github.io/live2d-demo/live2d.html?lang=zh)
 
 ## 3D 首页
 
-拖动角色旋转，双指或滚轮缩放，点「复位」恢复初始姿势。点「更多」可以切换正面、左右侧面、背面和三种背景。点「全身」切换取景。键盘聚焦画面后可以用方向键旋转、加减键缩放、Home 复位。
+点「360°」自动环绕，点「暂停」停在当前角度。左右或上下拖动画面都能完整转一圈。点「全身」或「半身」切换取景，点「复位」恢复初始姿势。「更多」里可以切换正面、左右侧面、背面和三种背景，还能直接查看头部、上衣、裙摆和鞋履。
+
+- 手机双指捏合缩放，双指同向拖动平移。电脑滚轮缩放，右键或按住 Shift 拖动平移。双击某处放大，再双击回到原来的取景。
+- 键盘聚焦画面后，方向键每次旋转 15°，Shift 加方向键平移，加减键缩放，空格切换环绕，Home 复位。
 
 - 「转头」「微笑」「口型」「挥手」可以组合使用。口型演示无声。鼠标移动或轻点画面时，人物会看向指针。
 - 「拍照」下载当前构图的透明 PNG。「更多」里的「导出当前姿势」下载静态 GLB，单位为米，脚底位于地面。文件保留网格、贴图和节点层级，不包含骨骼动画或 VRM 扩展。网页的动态边缘光由着色器计算，在其他查看器中光照会有差异。
-- 链接参数 `view=front|left|right|back` 和 `full=1` 可以组合使用。
+- 链接参数 `view=front|left|right|back`、`full=1` 和 `spin=1` 可以组合使用。指定 `focus=head|jacket|outfit|shoes` 会切到相应的细节视角。
 - 需要支持 WebGL 2 和 import maps 的浏览器。摄像头动捕、麦克风口型和多套服装在独立的 2.5D 页面。
 
 `index.html` 将首页请求和参数转到 `portrait/`。模型按照原画的正面比例建模，复用原画的肤色、腮红和虹膜。发片、发夹、衣领、蝴蝶结、上衣、裙褶与四肢分别生成网格。侧面和背面的形状根据正面设计推定。
