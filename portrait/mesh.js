@@ -2,7 +2,7 @@ import * as T from 'three';
 import {batch, joint, paint} from './geometry.js';
 import {artwork, buildFace} from './face.js';
 import {buildHair} from './hair.js';
-import {buildUniform} from './uniform.js?v=studio3';
+import {buildUniform} from './uniform.js?v=studio4';
 import {buildArm} from './arms.js';
 import {buildSkirt} from './skirt.js';
 

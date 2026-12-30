@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {build} from './mesh.js?v=studio3';
+import {build} from './mesh.js?v=studio4';
 import {clamp, lerp, max, min, sin, cos, PI, tau} from './geometry.js';
 import {motion} from './motion.js';
 import {Orbit} from './orbit.js?v=studio3';

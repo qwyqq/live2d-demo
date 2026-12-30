@@ -10,9 +10,10 @@ const suit = profile([
   [336, 23, 0, 22, -22], [355, 23.8, 0, 22.8, -24.7],
   [363, 29, 0, 25, -27.2], [370, 47, 0, 28.8, -31],
   [382, 78, -.8, 36.4, -39], [394, 97, -2, 42.7, -47.2],
-  [413, 104, -3, 49.8, -55.5], [440, 97.2, -4, 61, -61],
-  [466, 94.5, -5, 74, -62.2], [490, 93, -5, 79, -60],
-  [510, 91, -4, 75.4, -56.5], [539, 85.6, -1, 64.5, -47.2],
+  [413, 104, -3, 49.8, -55.5], [438, 97.6, -4, 58.4, -60.8],
+  [458, 97.1, -4.6, 68.4, -62.2], [481, 98.3, -4.2, 75, -61.4],
+  [494, 98, -3.6, 76.7, -59.9], [512, 94.5, -3, 73.3, -55.9],
+  [539, 85.6, -1, 64.5, -47.2],
   [571, 83.8, 2.4, 56.2, -40.8], [590, 87.2, 2.8, 54.9, -41.1],
   // The lumbar curve turns into the pelvis, behind the rib cage. Carry
   // that shift through the side seams and the ribbed band to the pleats.
@@ -20,6 +21,18 @@ const suit = profile([
   [660, 109.4, -6.7, 63.9, -72.3], [681, 113.5, -10, 65, -85],
   [696, 111.3, -12.8, 63.6, -92.2], [708, 108.5, -14.3, 62.5, -95.1],
   [723, 111.8, -15.8, 65, -98.8], [748, 115.4, -16.7, 68.5, -101.5]
+]);
+
+// The sweater hangs from the shoulder yoke, wraps around the rib cage,
+// then relaxes towards the waist. Each horizontal section separately sets
+// the fabric span, front arc and transition into the sleeve at the armhole.
+const drape = profile([
+  // height, lateral centre, breadth, forward arc, side arc
+  [381, 56, 38, 0, 0], [405, 55, 37, 1.45, .6],
+  [422, 54, 36, 4.4, 1.9], [444, 51, 35, 8.3, 3.7],
+  [464, 48, 33.8, 13.5, 5.8], [483, 46.9, 32, 15.7, 7.5],
+  [496, 46.1, 32.2, 15.1, 6.8], [512, 45, 32, 10.7, 4.5],
+  [532, 44, 34, 4.2, 1.2], [555, 42, 36, 0, 0]
 ]);
 
 function fabric(a, y, raise = 0) {
@@ -35,10 +48,11 @@ function fabric(a, y, raise = 0) {
     // loosely underneath, with folds towards the side seams.
     // Let the knit span the front as one rounded panel. The tension
     // lines below it travel obliquely from the side seams and the buttons.
-    const support = bell(x, 36, 32) + bell(x, -36, 32);
-    z += 6.45 * support * bell(y, 483, 47) * smooth(c, 0, .52);
-    z += 2.6 * bell(aa, .78, .27) * bell(y, 462, 52);
-    z -= 2.05 * bell(aa, 1.01 + .0011 * (y - 475), .151) * bell(y, 501, 46);
+    const [reach, width, lift, armhole] = drape(y);
+    const panel = bell(x, reach, width) + bell(x, -reach, width);
+    const sidePanel = bell(aa, .94 + .0007 * (y - 469), .31);
+    z += (lift * panel + armhole * sidePanel) * smooth(c, .01, .56);
+    z -= 1.56 * bell(aa, 1.21 + .0011 * (y - 475), .151) * bell(y, 489, 55);
     z -= 1.95 * bell(aa, .83 + (y - 548) * .0043, .15) * bell(y, 575, 50);
     z -= 1.76 * bell(x, 13 + .44 * (y - 529), 10.2) * bell(y, 555, 28);
     z -= 1.25 * bell(x, -47 + .43 * (y - 589), 13.9) * bell(y, 603, 28);
@@ -106,7 +120,7 @@ function clothMap() {
     // the ribbing and follow the fabric in three-quarter views as well.
     shape('#0a09275c','M149 94Q151 189 159 202Q163 273 173 300Q154 272 149 208Q143 164 149 94Z');
     shape('#211e353b','M131 69Q160 99 153 215L147 208Q159 149 131 69Z');
-    shape('#1311274c','M189 142Q157 212 184 341Q178 288 198 264Q162 247 189 142Z');
+    shape('#13112730','M190 132Q158 214 188 346Q170 254 190 132Z');
     shape('#17152d4b','M166 300Q143 397 114 476L139 447Q139 481 132 514Q169 457 166 300Z');
     shape('#1c193125','M133 403Q122 474 75 509Q114 482 119 473Q124 444 133 403Z');
     shape('#19162944','M24 632Q139 742 201 574Q174 705 132 695Q85 695 24 632Z');
@@ -129,7 +143,7 @@ function clothMap() {
 }
 
 function torso(parent, mats) {
-  const material = paint('Midnight cardigan', clothMap());
+  const material = paint('Midnight cardigan', clothMap(), 'knit');
   lathe(parent, 'Neck and shoulders', mats.skin, 64, 32, (a, t) => {
     // Keep each ring level around the neck. Shearing rings towards the V
     // collar inverts tiny triangles where the slope changes at the clavicle.
@@ -261,7 +275,7 @@ function ribbon(parent, mats) {
     {ink: .71, line: redInk, cols: 18, rows: 11});
   grid(parent, 'Tie backing', material, 6, 5, (u, v) => {
     const x = (u - .5) * (13.6 - 1.9 * v);
-    return [...frontAt(x, 470 + v * (29 - 10.2 * abs(2 * u - 1)), 2.5), 0xece8f4];
+    return [...frontAt(x, 470 + v * (29 - 10.2 * abs(2 * u - 1)), 4.3), 0xece8f4];
   }, {ink: .63});
 }
 

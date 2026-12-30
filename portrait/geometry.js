@@ -37,6 +37,7 @@ export function paint(name, map = null, kind = 'fabric') {
   const skin = kind === 'skin';
   const hair = kind === 'hair';
   const metal = kind === 'metal';
+  const knit = kind === 'knit';
   mat.customProgramCacheKey = () => 'mio-' + kind;
   mat.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec3 vPaintNormal;\n' + shader.vertexShader
@@ -48,6 +49,12 @@ export function paint(name, map = null, kind = 'fabric') {
         if (!gl_FrontFacing) n = -n;
         float light = dot(n, vec3(-.43, .55, .714));
         float shade = .55 * smoothstep(-.52,.74,light) + .45 * smoothstep(.0,.16,light);
+        ${knit ? `// A wide, diffused key on the sweater follows the normals
+          // across the whole panel, including the return into the armhole.
+          shade = .84 * smoothstep(-.19,.96,light) + .16 * smoothstep(-.09,.30,light);
+          float weaveLight = max(0.,dot(n,vec3(-.206,.352,.913)));
+          diffuseColor.rgb *= .95 + .27 * pow(weaveLight, 10.);
+        ` : ''}
         float rim = pow(clamp(1.0 - abs(n.z), 0., 1.), 3.);
         float edge = (.44 + .56 * smoothstep(-.25,.75,dot(n,vec3(.72,.56,-.4)))) * rim;
         diffuseColor.rgb *= mix(${skin ? 'vec3(.98,.72,.72)' : 'vec3(.60,.60,.74)'}, vec3(1.05,1.02,1.04), shade);
