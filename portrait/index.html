@@ -1,24 +1,127 @@
-<!doctype html><html lang="zh-CN"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>星野 澪 · 原画立体版</title>
-<style>
-*{box-sizing:border-box}html,body{height:100%;width:100%}body{margin:0;background:radial-gradient(ellipse at 50% 38%,#564965,#28263f 58%,#161725);color:#fff6fa;font:14px system-ui,sans-serif;overflow:hidden}
-canvas{position:fixed;inset:0;z-index:0;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
-header,footer,aside{position:fixed;z-index:1}header{top:5%;left:5%;pointer-events:none}small{font:11px monospace;letter-spacing:3px;color:#f3b8cd}h1{letter-spacing:4px;margin:9px 0;font-size:32px}p{color:#cec7df;font-size:12px}
-footer,aside{display:flex;gap:5px;background:#19162bd9;border:1px solid #ffffff21;border-radius:20px;padding:6px;backdrop-filter:blur(12px)}
-footer{bottom:max(3%,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}aside{right:4%;top:50%;transform:translateY(-50%);flex-direction:column}
-button{cursor:pointer;white-space:nowrap;font:inherit;border:0;border-radius:14px;background:transparent;color:#efe9ff;padding:12px 17px}
-button:hover{background:#ffffff15}button[aria-pressed=true]{background:#ffc2d6;color:#321e33}#error{z-index:3;position:absolute;top:40%;width:100%;text-align:center}
-@media(max-width:720px){header{top:2%}h1{font-size:20px;margin:3px 0}p{display:none}aside{flex-direction:row;top:2%;right:3%;transform:none}button{font-size:12px;padding:11px 9px}small{font-size:9px;letter-spacing:1px}}
-@media(max-height:500px){header{top:2%}p,small{display:none}footer{bottom:1%}button{padding:8px}}
-nav{z-index:2;position:fixed;left:5%;bottom:5%;display:flex;gap:16px}a{color:#dfd3e6;text-decoration:none;font-size:12px}a:hover{color:#ffc2d6}
-@media(max-width:900px){nav{bottom:calc(max(3%,env(safe-area-inset-bottom)) + 60px);left:50%;transform:translateX(-50%);white-space:nowrap;background:#201a3288;border-radius:12px;padding:5px 12px}}
-@media(max-height:500px){nav{left:2%;transform:none;bottom:3%}}
-@media(max-width:370px){button{padding:10px 6px}}
-</style>
-<script type="importmap">{"imports":{"three":"../studio3d/vendor/three.module.min.js"}}</script></head>
-<body><header><small>MIO / ART · 3D</small><h1>星野 澪</h1><p>拖动旋转 · 双指或滚轮缩放</p></header>
-<aside><button id="spin" aria-pressed="false">环绕</button><button id="close" aria-pressed="false">全身</button><button id="reset">复位</button></aside>
-<footer><button id="turn">左右转头</button><button id="smile" aria-pressed="false">微笑</button><button id="talk" aria-pressed="false">说话</button><button id="wave">挥手</button><button id="save">GLB</button></footer>
-<nav><a href="../live2d.html?lang=zh">2.5D 动捕</a><a href="../studio3d/">手办版</a></nav>
-<div id="error">正在加载三维模型…</div><script type="module" src="./main.js?v=profile2"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#1c1a39">
+  <title>星野 澪 · 3D 角色展示</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect fill='%23262547' width='48' height='48' rx='12'/%3E%3Cpath fill='%23edd3ff' d='M24 4Q25 23 44 24Q25 25 24 44Q23 25 4 24Q23 23 24 4'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./stage.css?v=atelier1">
+  <script type="importmap">{"imports":{"three":"../studio3d/vendor/three.module.min.js"}}</script>
+  <link rel="modulepreload" href="../studio3d/vendor/three.module.min.js">
+  <link rel="modulepreload" href="./mesh.js?v=atelier1">
+</head>
+<body data-sky="night">
+  <div class="sky" aria-hidden="true">
+    <svg class="orbits" viewBox="0 0 800 800" fill="none">
+      <defs>
+        <linearGradient id="halo" x1="0" y1="1" x2="1" y2="0">
+          <stop stop-color="currentColor" stop-opacity=".12"/>
+          <stop offset=".44" stop-color="currentColor" stop-opacity=".46"/>
+          <stop offset="1" stop-color="currentColor" stop-opacity=".06"/>
+        </linearGradient>
+        <path id="star" d="M0 -10 Q.6 -.6 6 0 Q.6 .6 0 10 Q-.6 .6 -6 0 Q-.6 -.6 0 -10" fill="currentColor"/>
+      </defs>
+      <g stroke="url(#halo)" stroke-width=".85">
+        <circle cx="400" cy="398" r="318"/><circle cx="400" cy="398" r="325" stroke-dasharray="1.5 9"/>
+        <ellipse cx="400" cy="398" rx="469" ry="168" transform="rotate(-30 400 398)"/>
+        <ellipse cx="400" cy="398" rx="523" ry="217" transform="rotate(-30 400 398)" opacity=".49"/>
+      </g>
+      <g opacity=".85">
+        <use href="#star" x="129" y="229"/><use href="#star" x="686" y="259"/>
+        <use href="#star" transform="translate(588 142) scale(.62)"/>
+        <use href="#star" transform="translate(113 539) scale(1.2)"/>
+        <use href="#star" transform="translate(166 614) scale(.73)"/>
+        <use href="#star" transform="translate(701 496) scale(.55)"/>
+        <circle cx="609" cy="636" r="2.8" fill="currentColor"/>
+        <circle cx="93" cy="315" r="2.2" fill="currentColor"/>
+        <circle cx="290" cy="100" r="2" fill="currentColor"/>
+      </g>
+    </svg>
+    <div class="dust"></div>
+    <div id="shadow"></div>
+  </div>
+  <main id="stage" aria-label="星野澪三维模型"></main>
+  <header>
+    <svg class="emblem" aria-hidden="true" viewBox="0 0 52 52" fill="none">
+      <path d="M27 5C27 20 30 24 44 26C30 28 27 32 27 47C26 32 23 28 9 26C23 24 26 20 27 5Z" fill="currentColor"/>
+      <ellipse cx="26" cy="26" rx="25.5" ry="10" transform="rotate(-41 26 26)" stroke="currentColor"/>
+      <path d="M10 6v9M5.5 10.5h9" stroke="currentColor"/>
+    </svg>
+    <div><h1>星野 澪</h1><small>MIO HOSHINO</small></div>
+  </header>
+  <aside class="glass" aria-label="镜头">
+    <button id="spin" aria-pressed="false" title="自动环绕">
+      <svg viewBox="0 0 24 24"><path d="M7 8.5C3.9 9.3 2 10.7 2 12.4c0 2.4 4.5 4.2 10 4.2s10-1.8 10-4.2c0-1.6-2-3.1-4.9-3.9M7.2 13.3l3.5 3.4-3.5 3.1"/><path d="M12 3v9"/></svg>
+      <span>环绕</span>
+    </button>
+    <button id="close" aria-pressed="false" title="切换全身和半身">
+      <svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="9.2" r="2.35"/><path d="M8 16.8v-.7a4 3 0 0 1 8 0v.7"/></svg>
+      <span>全身</span>
+    </button>
+    <button id="reset" title="回到初始状态">
+      <svg viewBox="0 0 24 24"><path d="M4 10a8.4 8.4 0 1 1 1.4 7M4 4.5V10h5.6"/></svg>
+      <span>复位</span>
+    </button>
+  </aside>
+  <div class="dock">
+    <p id="hint">拖动旋转 <i></i> <span>双指或滚轮缩放</span></p>
+    <footer class="glass" aria-label="动作与工具">
+      <button id="turn" title="左右转头">
+        <svg viewBox="0 0 24 24"><path d="M7 6a7.1 7.1 0 0 1 10 0M5.8 8v7.1c0 3.1 3 5.5 6.2 5.5 3.1 0 6.2-2.4 6.2-5.5V8M2.8 10.4.9 13l1.9 2.6m18.4-5.2 1.9 2.6-1.9 2.6M10 12v1m4-1v1"/></svg>
+        <span>转头</span>
+      </button>
+      <button id="smile" aria-pressed="false" title="切换微笑">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.1"/><path d="M7.7 10.7q1.25-2.1 2.5 0m3.6 0q1.25-2.1 2.5 0m-7.5 3.5a3.95 3.95 0 0 0 6.4 0"/></svg>
+        <span>微笑</span>
+      </button>
+      <button id="talk" aria-pressed="false" title="说话口型演示（无声）">
+        <svg viewBox="0 0 24 24"><path d="M11.8 3.2c-5.4 0-9.6 3.4-9.6 8 0 2.55 1.2 4.5 3.5 6.1l-.8 3.6 4.6-2a13 13 0 0 0 2.3.3c5.5 0 9.8-3.4 9.8-8s-4.3-8-9.8-8Z"/><path d="M8.2 10.2v2m3.8-4.3v6.5m3.8-4.2v2"/></svg>
+        <span>口型</span>
+      </button>
+      <button id="wave" title="挥手打招呼">
+        <svg viewBox="0 0 24 24"><path d="m6.8 13.7-1.2-7A1.3 1.3 0 0 1 8.2 6l1 4.5-.7-7a1.4 1.4 0 0 1 2.8-.2l.6 6.5.3-7a1.37 1.37 0 0 1 2.74.2l-.1 7.2 1-5.1a1.38 1.38 0 0 1 2.7.5l-.5 8.9c-.3 4.6-3.2 7-7.1 7-2.6 0-4.3-1.3-5.8-3.5l-3-5a1.55 1.55 0 0 1 2.47-1.84Z"/><path d="M21.3 8.3q1.4 2.2.4 4.6M2.6 8 2 5.7"/></svg>
+        <span>挥手</span>
+      </button>
+      <div class="divider"></div>
+      <button id="photo" title="保存透明背景 PNG">
+        <svg viewBox="0 0 24 24"><path d="M5 6.5h2.2l1.7-2.8h6.2l1.7 2.8H19a2.7 2.7 0 0 1 2.7 2.7V18a2.7 2.7 0 0 1-2.7 2.7H5A2.7 2.7 0 0 1 2.3 18V9.2A2.7 2.7 0 0 1 5 6.5Z"/><circle cx="12" cy="13" r="4.1"/></svg>
+        <span>拍照</span>
+      </button>
+      <nav aria-label="更多选项">
+        <button id="more" aria-expanded="false" aria-controls="options" title="视角、场景与下载">
+          <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>
+          <span>更多</span>
+        </button>
+        <section id="options" hidden>
+          <h2>视角</h2>
+          <div class="choices" id="angles">
+            <button data-angle="0">正面</button>
+            <button data-angle="-90">左侧</button>
+            <button data-angle="90">右侧</button>
+            <button data-angle="180">背面</button>
+          </div>
+          <h2>背景</h2>
+          <div class="choices" id="themes">
+            <button aria-pressed="true" data-theme="night">星夜</button>
+            <button aria-pressed="false" data-theme="dawn">晨曦</button>
+            <button aria-pressed="false" data-theme="paper">素白</button>
+          </div>
+          <button id="save"><svg viewBox="0 0 24 24"><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4M12 3v12m-5-5 5 5 5-5"/></svg><span>导出当前姿势 · GLB</span></button>
+          <div class="links"><a href="../live2d.html?lang=zh">2.5D 动捕 ↗</a><a href="../studio3d/">手办版 ↗</a></div>
+        </section>
+      </nav>
+    </footer>
+  </div>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div id="error" role="status">正在加载星野澪…</div>
+  <noscript>请启用 JavaScript 查看三维角色。</noscript>
+  <script type="module">
+    import('./main.js?v=atelier1').catch(error => {
+      console.error(error);
+      document.querySelector('#error').innerHTML =
+        '3D 模型加载失败，请刷新页面或检查 WebGL 2 支持。<a href="../live2d.html?lang=zh">打开 2.5D 版 →</a>';
+    });
+  </script>
+</body>
+</html>

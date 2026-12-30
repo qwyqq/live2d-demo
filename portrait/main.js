@@ -1,79 +1,407 @@
-import * as T from '../studio3d/vendor/three.module.min.js';
-import {GLTFExporter} from '../studio3d/vendor/GLTFExporter.js';
-import {build} from './mesh.js?v=profile2';
-const $=id=>document.getElementById(id);
-const scene=new T.Scene(),camera=new T.OrthographicCamera(-200,200,200,-200,1,6000);
-const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
-const canvas=renderer.domElement;
-document.body.append(canvas);
-const mio=await build();
-scene.add(mio.root);
-scene.add(new T.HemisphereLight(0xfffaff,0xffedf8,2.55));
-function light(c,p,x,y,z){
-  const l=new T.DirectionalLight(c,p);l.position.set(x,y,z);scene.add(l);
-}
-light(0xfff4ee,.85,-4,6,6);light(0xd1ccff,1.25,4,4,-5);
-let yaw=0,pitch=0,zoom=1,spin=false,smile=false,full=false,talk=false,wave=-10,turn=-10,t=0;
-function resize(){
-  const viewport=window.visualViewport;
-  const width=document.documentElement.clientWidth;
-  const height=viewport && viewport.scale===1 ? Math.round(viewport.height) : innerHeight;
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-  renderer.setSize(width,height);
-}
-resize();addEventListener('resize',resize);
-window.visualViewport?.addEventListener('resize',resize);
-function pressed(id,on){$(id).setAttribute('aria-pressed',String(on));return on}
-$('spin').onclick=()=>spin=pressed('spin',!spin);
-$('smile').onclick=()=>smile=pressed('smile',!smile);
-$('talk').onclick=()=>talk=pressed('talk',!talk);
-$('close').onclick=()=>{full=pressed('close',!full);zoom=1};
-$('reset').onclick=()=>{spin=pressed('spin',false);full=pressed('close',false);zoom=1;yaw=pitch=0;turn=-10};
-$('turn').onclick=()=>{turn=t;spin=pressed('spin',false);yaw=0};
-$('wave').onclick=()=>{wave=t;full=pressed('close',true);zoom=1};
-const points=new Map();
-const dist=()=>{const [a,b]=points.values();return Math.hypot(a.x-b.x,a.y-b.y)};
-const scale=k=>zoom=T.MathUtils.clamp(zoom*k,.65,1.85);
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);points.set(e.pointerId,e);spin=pressed('spin',false)};
-canvas.onpointermove=e=>{
-  const p=points.get(e.pointerId);if(!p)return;
-  const old=points.size===2?dist():0;points.set(e.pointerId,e);
-  if(old>0)scale(dist()/old);
-  else{yaw+=(e.x-p.x)*.009;pitch=T.MathUtils.clamp(pitch+(e.y-p.y)*.005,-.07,.44)}
+import * as T from 'three';
+import {build} from './mesh.js?v=atelier1';
+import {clamp, lerp, max, min, sin, cos, PI, tau} from './geometry.js';
+import {motion} from './motion.js';
+
+const $ = id => document.getElementById(id);
+const scene = new T.Scene();
+const camera = new T.OrthographicCamera(-200, 200, 200, -200, 1, 6000);
+const renderer = new T.WebGLRenderer({antialias: true, alpha: true, powerPreference: 'low-power'});
+const canvas = renderer.domElement;
+canvas.tabIndex = 0;
+canvas.setAttribute('aria-label', '拖动旋转，双指或滚轮缩放。键盘可用方向键和加减键。');
+$('stage').append(canvas);
+const model = await build();
+scene.add(model.root);
+const animate = motion(model);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+const state = {
+  time: 0, yaw: 0, pitch: 0, zoom: 1, full: false, spin: false, smile: false, talk: false,
+  lookX: 0, lookY: 0, turn: -10, tap: -10, wave: -10, focus: -10, talkStart: 0,
+  reduced: reduce.matches
 };
-canvas.onlostpointercapture=canvas.onpointercancel=e=>points.delete(e.pointerId);
-canvas.onwheel=e=>{e.preventDefault();scale(Math.exp(-e.deltaY*.001))};
-$('save').onclick=async()=>{
-  const btn=$('save');btn.disabled=true;btn.textContent='导出中';
-  try{
-    const data=await new GLTFExporter().parseAsync(mio.root,{binary:true});
-    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'model/gltf-binary'}));
-    a.download='Mio.glb';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
-  }finally{btn.disabled=false;btn.textContent='GLB'}
+const points = new Map();
+let width, height, topSpace, bottomSpace, portraitSpan, fullSpan;
+let targetYaw = 0, targetPitch = 0, targetZoom = 1, blend = 0, speed = 0;
+let dirty = true, lost = false, exporting = false, activeUntil = .3;
+let waveCamera = false, priorZoom = 1;
+let noticeTimer;
+
+function activity(seconds = .9) {
+  dirty = true;
+  activeUntil = max(activeUntil, state.time + seconds);
+}
+
+function feedback(text) {
+  clearTimeout(noticeTimer);
+  $('status').textContent = text;
+  noticeTimer = setTimeout(() => { $('status').textContent = ''; }, 2350);
+}
+
+function setFlag(id, key, enabled) {
+  state[key] = enabled;
+  $(id).setAttribute('aria-pressed', String(enabled));
+  activity();
+}
+
+function frameFull(enabled) {
+  setFlag('close', 'full', enabled);
+  $('close').title = enabled ? '切回半身' : '显示全身';
+  targetZoom = 1;
+  waveCamera = false;
+}
+
+function menu(open) {
+  $('more').setAttribute('aria-expanded', String(open));
+  $('options').hidden = !open;
+}
+
+function reset() {
+  cancelOrbit();
+  frameFull(false);
+  setFlag('smile', 'smile', false);
+  setFlag('talk', 'talk', false);
+  state.focus = state.wave = state.turn = state.tap = -10;
+  targetYaw = state.yaw - Math.atan2(sin(state.yaw), cos(state.yaw));
+  targetPitch = 0;
+  menu(false);
+}
+
+function cancelOrbit() {
+  if (state.spin) setFlag('spin', 'spin', false);
+  speed = 0;
+  targetYaw = state.yaw;
+}
+
+function angle(degrees) {
+  cancelOrbit();
+  const delta = degrees * PI / 180 - state.yaw;
+  targetYaw = state.yaw + Math.atan2(sin(delta), cos(delta));
+  targetPitch = 0;
+  state.turn = state.focus = -10;
+  activity(1.3);
+}
+
+function scale(factor) {
+  targetZoom = clamp(targetZoom * factor, .69, 2.35);
+  waveCamera = false;
+  activity();
+}
+
+function resize() {
+  const viewport = window.visualViewport;
+  width = document.documentElement.clientWidth;
+  height = viewport?.scale === 1 ? Math.round(viewport.height) : innerHeight;
+  if (!height || !width) return;
+  const landscape = height <= 530 && width > height;
+  // Reserve the *measured* controls, including safe areas in embedded mobile
+  // browsers. The camera is always centred on the vertical axis of the body.
+  const top = document.querySelector('aside').getBoundingClientRect().bottom;
+  const bottom = height - document.querySelector('footer').getBoundingClientRect().top;
+  topSpace = landscape ? height * .06 : width < 820 ? top + 16 : height * .071;
+  bottomSpace = landscape ? height * .061 : bottom + 19;
+  const aspect = width / height;
+  portraitSpan = max(506, 409 / aspect);
+  fullSpan = max(1186 / max(.48, 1 - (topSpace + bottomSpace) / height), 558 / aspect);
+  renderer.setPixelRatio(min(devicePixelRatio, 2.35, Math.sqrt(2450000 / (width * height))));
+  renderer.setSize(width, height);
+  activity();
+}
+
+function frameCamera(dt) {
+  const ease = rate => state.reduced ? 1 : 1 - Math.exp(-dt * rate);
+  if (state.spin) targetYaw += dt * .47;
+  if (!points.size && speed !== 0) {
+    targetYaw += speed * dt;
+    speed *= Math.exp(-dt * 6.9);
+    if (Math.abs(speed) < .008) speed = 0;
+  }
+  state.yaw += (targetYaw - state.yaw) * ease(points.size ? 28 : 9.5);
+  state.pitch += (targetPitch - state.pitch) * ease(12);
+  state.zoom += (targetZoom - state.zoom) * ease(14);
+  blend += ((state.full ? 1 : 0) - blend) * ease(8.6);
+
+  const margin = topSpace / height;
+  const portraitCenter = 142 + (.5 - margin) * portraitSpan;
+  const fullCenter = 727.5 + (bottomSpace - topSpace) / (2 * height) * fullSpan;
+  const zoomAnchor = lerp(271, 472, blend);
+  const center = lerp(portraitCenter, fullCenter, blend);
+  const span = lerp(portraitSpan, fullSpan, blend) / state.zoom;
+  const y = zoomAnchor + (center - zoomAnchor) / state.zoom;
+  const pitch = state.pitch + blend * .045;
+  camera.left = -span * width / height / 2;
+  camera.right = -camera.left;
+  camera.top = span / 2;
+  camera.bottom = -camera.top;
+  camera.updateProjectionMatrix();
+  camera.position.set(0, -y + 2000 * sin(pitch), 2000 * cos(pitch));
+  camera.lookAt(0, -y, 0);
+  model.root.rotation.y = state.yaw;
+
+  const floor = $('shadow');
+  floor.hidden = y + span / 2 < 1260;
+  if (!floor.hidden) {
+    floor.style.left = '50%';
+    floor.style.top = (height * (.5 + (1311 - y) * cos(pitch) / span)) + 'px';
+    floor.style.width = 361 * height / span + 'px';
+    floor.style.height = (38 + 115 * Math.abs(pitch)) * height / span + 'px';
+  }
+}
+
+function track(e) {
+  state.lookX = clamp((e.clientX / width - .5) * 2.4, -1, 1);
+  state.lookY = clamp((e.clientY / height - .38) * 2.4, -1, 1);
+  state.focus = state.time;
+  activity(.55);
+}
+
+const separation = () => {
+  const [a,b] = points.values();
+  return Math.hypot(a.x - b.x, a.y - b.y);
 };
-let last=performance.now(),blend=0;
-const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function frame(now){
-  const dt=Math.min(.1,(now-last)/1000);last=now;t+=dt;
-  if(spin)yaw+=dt*.5;
-  blend+=((full?1:0)-blend)*(1-Math.exp(-dt*10));
-  const ratio=canvas.clientWidth/canvas.clientHeight;
-  const portrait=Math.max(475,378/ratio),whole=Math.max(innerWidth<901?1770:1530,598/ratio);
-  const span=T.MathUtils.lerp(portrait,whole,blend)/zoom;
-  const target=T.MathUtils.lerp(Math.max(312,140+portrait*.34),innerWidth<901?780:754,blend);
-  camera.left=-span*ratio/2;camera.right=-camera.left;
-  camera.top=span/2;camera.bottom=-camera.top;camera.updateProjectionMatrix();
-  camera.position.set(0,-target+2000*Math.sin(pitch),2000*Math.cos(pitch));camera.lookAt(0,-target,0);
-  mio.root.rotation.y=yaw;
-  const idle=reduced?0:1,phase=T.MathUtils.clamp((t-turn)/6,0,1);
-  const angle=Math.sin(phase*2*Math.PI);
-  mio.head.rotation.set(.02*idle*Math.sin(t*1.42),.48*angle+.048*idle*Math.sin(.82*t),.026*idle*Math.sin(1.3*t));
-  mio.body.position.y=1.7*idle*Math.sin(t*1.8);
-  mio.locks.forEach((g,i)=>g.rotation.z=(2*i-1)*(.034*idle*Math.sin(t*1.8+i)+.04*angle));
-  const gesture=Math.sin(Math.PI*T.MathUtils.clamp((t-wave)/2.7,0,1));
-  mio.arms[1].rotation.z=gesture*(1.61+.2*Math.sin(10*t));
-  mio.skin.map=mio.maps(t%4.3>4.15,smile,talk?[0,.55,1,.55][Math.floor(t*10)%4]:0);
-  renderer.render(scene,camera);if(!$('error').hidden)$('error').hidden=true;
+canvas.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || points.size >= 2) return;
+  canvas.setPointerCapture(e.pointerId);
+  cancelOrbit();
+  const p = {x:e.clientX, y:e.clientY, time:e.timeStamp, distance:0};
+  points.set(e.pointerId, p);
+  if (points.size === 2) for (const pointer of points.values()) pointer.distance = Infinity;
+  activity();
+});
+canvas.addEventListener('pointermove', e => {
+  const p = points.get(e.pointerId);
+  if (!p) {
+    if (e.pointerType === 'mouse' && !state.reduced && !points.size) track(e);
+    return;
+  }
+  const old = points.size === 2 ? separation() : 0;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  p.distance += Math.hypot(dx, dy);
+  const deltaTime = clamp(e.timeStamp - p.time, 8, 90);
+  p.x = e.clientX;
+  p.y = e.clientY;
+  p.time = e.timeStamp;
+  if (points.size === 2) {
+    const next = separation();
+    if (old > 6 && next > 6) scale(next / old);
+    speed = 0;
+  } else {
+    const delta = PI * dx / clamp(width * .86, 290, 505);
+    targetYaw += delta;
+    targetPitch = clamp(targetPitch + dy * .0038, -.075, .35);
+    speed = lerp(speed, clamp(delta * 1000 / deltaTime, -3.7, 3.7), .45);
+  }
+  activity();
+});
+function release(e) {
+  const p = points.get(e.pointerId);
+  if (!p) return;
+  points.delete(e.pointerId);
+  if (e.type !== 'pointerup' || state.reduced || e.timeStamp - p.time > 68 || p.distance < 8) speed = 0;
+  if (e.type === 'pointerup' && p.distance < 7 && !points.size) {
+    state.tap = state.time;
+    track(e);
+  }
+  activity(1.65);
+}
+for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(name, release);
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  scale(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 16 : 1), -240, 240) * .0015));
+  $('hint').classList.add('away');
+}, {passive:false});
+
+$('spin').onclick = () => {
+  speed = 0;
+  setFlag('spin', 'spin', !state.spin);
+};
+$('smile').onclick = () => setFlag('smile', 'smile', !state.smile);
+$('talk').onclick = () => {
+  state.talkStart = state.time;
+  setFlag('talk', 'talk', !state.talk);
+};
+$('close').onclick = () => frameFull(!state.full);
+$('reset').onclick = reset;
+$('turn').onclick = () => {
+  angle(0);
+  state.turn = state.time;
+  activity(5.65);
+};
+$('wave').onclick = () => {
+  state.wave = state.time;
+  // Give the raised hand room, then restore the framing the user chose.
+  if (!state.full) {
+    priorZoom = targetZoom;
+    frameFull(true);
+    waveCamera = true;
+  }
+  activity(4.2);
+};
+$('more').onclick = () => menu($('options').hidden);
+$('angles').onclick = e => {
+  const button = e.target.closest('[data-angle]');
+  if (!button) return;
+  angle(Number(button.dataset.angle));
+  menu(false);
+};
+$('themes').onclick = e => {
+  const button = e.target.closest('[data-theme]');
+  if (!button) return;
+  document.body.dataset.sky = button.dataset.theme;
+  for (const choice of $('themes').children) choice.setAttribute('aria-pressed', String(choice === button));
+  menu(false);
+};
+document.addEventListener('click', () => $('hint').classList.add('away'));
+document.addEventListener('pointerdown', e => {
+  $('hint').classList.add('away');
+  if (!e.target.closest('nav')) menu(false);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('options').hidden) {
+    menu(false);
+    $('more').focus();
+    return;
+  }
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key.startsWith('Arrow') && e.target === canvas) {
+    cancelOrbit();
+    targetYaw += e.key === 'ArrowLeft' ? -.23 : e.key === 'ArrowRight' ? .23 : 0;
+    targetPitch = clamp(targetPitch + (e.key === 'ArrowUp' ? .06 : e.key === 'ArrowDown' ? -.06 : 0), -.075, .35);
+  } else if (e.key === '+' || e.key === '=') scale(1.12);
+  else if (e.key === '-') scale(1 / 1.12);
+  else if (e.key === 'Home' || e.key === 'Escape') reset();
+  else return;
+  e.preventDefault();
+  activity();
+});
+
+function download(blob, name) {
+  if (!blob) throw new Error('Empty download');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
+$('photo').onclick = async () => {
+  $('photo').disabled = true;
+  try {
+    renderer.render(scene, camera);
+    const image = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    download(image, 'Mio.png');
+    feedback('已生成透明背景 PNG');
+  } catch (error) {
+    console.error(error);
+    feedback('图片未能保存，请重试');
+  } finally {
+    $('photo').disabled = false;
+  }
+};
+$('save').onclick = async () => {
+  if (exporting) return;
+  exporting = true;
+  $('save').disabled = true;
+  menu(false);
+  feedback('正在导出当前姿势…');
+  try {
+    const {poseFile} = await import('./export.js');
+    download(await poseFile(model.root), 'Mio.glb');
+    feedback('已生成静态模型 Mio.glb');
+  } catch (error) {
+    console.error(error);
+    feedback('模型未能导出，请重试');
+  } finally {
+    exporting = false;
+    $('save').disabled = false;
+    activity();
+  }
+};
+
+// A deterministic star field stays behind the transparent renderer. It is
+// unaffected by camera gestures and never becomes part of a PNG or GLB.
+function stars() {
+  const tile = document.createElement('canvas');
+  tile.width = 1114;
+  tile.height = 1202;
+  const ctx = tile.getContext('2d');
+  let seed = 577;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < 146; i++) {
+    const x = random() * tile.width, y = random() * tile.height;
+    const bright = i % 13 === 0;
+    const r = .7 + random() * (bright ? 2.9 : 1.2);
+    ctx.fillStyle = i % 3 ? '#fff5fb' : '#d7eeff';
+    ctx.globalAlpha = .22 + random() * .58;
+    ctx.shadowBlur = bright ? 13 : 0;
+    ctx.shadowColor = '#f7d7ff';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, tau);
+    ctx.fill();
+  }
+  document.querySelector('.dust').style.backgroundImage = 'url(' + tile.toDataURL() + ')';
+}
+
+let last = performance.now();
+function frame(now) {
   requestAnimationFrame(frame);
+  if (document.hidden || lost || exporting) { last = now; return; }
+  const active = state.time < activeUntil || points.size || state.spin || state.talk;
+  const gesture = state.time - state.wave < 3.16 || state.time - state.turn < 5.55 || state.time - state.tap < 1.23;
+  if (state.reduced && !dirty && !gesture && !points.size && !state.spin && !state.talk) {
+    last = now;
+    return;
+  }
+  const elapsed = now - last;
+  if (!dirty && elapsed < (active ? 14 : 31)) return;
+  const dt = clamp(elapsed / 1000, 0, .18);
+  last = now;
+  state.time += dt;
+  if (waveCamera && state.time - state.wave > 3.1) {
+    frameFull(false);
+    targetZoom = priorZoom;
+  }
+  $('turn').classList.toggle('playing', state.time - state.turn < 5.45);
+  $('wave').classList.toggle('playing', state.time - state.wave < 2.95);
+
+  frameCamera(dt);
+  animate(state, dt);
+  renderer.render(scene, camera);
+  if (!$('error').hidden) $('error').hidden = true;
+  dirty = false;
 }
+
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  lost = true;
+  $('error').textContent = '正在恢复 3D 画面…';
+  $('error').hidden = false;
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  lost = false;
+  resize();
+});
+reduce.addEventListener('change', () => { state.reduced = reduce.matches; activity(); });
+document.addEventListener('visibilitychange', () => {
+  last = performance.now();
+  points.clear();
+  speed = 0;
+  activity();
+});
+addEventListener('resize', resize);
+window.visualViewport?.addEventListener('resize', resize);
+// Stable links for checking a specific silhouette, including on phones.
+const query = new URLSearchParams(location.search);
+const views = new Map([['left', -PI / 2], ['right', PI / 2], ['back', PI], ['front', 0]]);
+if (views.has(query.get('view'))) state.yaw = targetYaw = views.get(query.get('view'));
+if (query.get('full') === '1') {
+  frameFull(true);
+  blend = 1;
+  $('hint').classList.add('away');
+}
+resize();
+stars();
+setTimeout(() => $('hint').classList.add('away'), 5500);
 requestAnimationFrame(frame);
