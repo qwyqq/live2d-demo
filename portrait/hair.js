@@ -1,96 +1,74 @@
-import * as T from 'three';
 import {abs, bell, canvas, clamp, cos, joint, lathe, lerp, line, max, min, mix,
-  paint, PI, rgb, sin, smooth, spline, sweep, tau, texture} from './geometry.js';
+  paint, PI, sin, smooth, spline, sweep, tau, texture} from './geometry.js';
 
 const deg = PI / 180;
 const ink = 0x1f1a35;
-const capGain = 1.08, lockGain = 1.29;
+// Pigment belongs to the vertices. Browser canvases are used only for
+// subtle variations of brightness. No canvas pixel readback or dye pass
+// is needed, and every texture coordinate is inside its own tile.
+const colours = {
+  crown:[[0,0x464565],[.23,0x535278],[.43,0x504d73],[.63,0x373654],[1,0x454163]],
+  side:[[0,0x434264],[.21,0x575278],[.4,0x433f61],[.7,0x494869],[1,0x82769d]],
+  tail:[[0,0x494875],[.13,0x686697],[.33,0x514f82],[.56,0x6565a1],
+    [.73,0x8786be],[.9,0xa996c9],[1,0xbdb1e2]],
+  inner:[[0,0x494875],[.28,0x5e619c],[.52,0x777fc2],[.7,0x98b8ee],
+    [.85,0xb1bbf9],[1,0xc5cafe]]
+};
+function pigment(type,t,light=1) {
+  const keys=colours[type];
+  let j=1;
+  while (j<keys.length-1 && t>keys[j][0]) j++;
+  const [l,a]=keys[j-1], [r,b]=keys[j];
+  const c=mix(a,b,clamp((t-l)/(r-l),0,1));
+  // Allow headroom for bright tips without exceeding glTF COLOR_0.
+  c.multiplyScalar(1.86*light);
+  return c.setRGB(min(c.r,1),min(c.g,1),min(c.b,1));
+}
 
-// Longitudinal fibre paint follows each lock around both sides. Keep the
-// glints in illustration space on the cap so they line up across the fringe.
 function hairMap(type) {
-  const tail = type === 'tail', side = type === 'side';
-  const image = canvas(256, 768), ctx = image.getContext('2d');
-  const gradient = ctx.createLinearGradient(0, 0, 0, 768);
-  const tones = tail ? [
-    [0, '#514d7c'], [.14, '#706ba1'], [.32, '#514e83'], [.52, '#6464a2'],
-    [.67, '#797bbc'], [.81, '#9285c0'], [.925, '#ae94c5'], [1, '#b5b1e5']
-  ] : side ? [
-    [0, '#373451'], [.2, '#555274'], [.37, '#393751'], [.61, '#4a4869'],
-    [.8, '#4f4d72'], [1, '#797590']
-  ] : [
-    [0, '#454564'], [.21, '#525175'], [.43, '#49476b'], [.6, '#343450'],
-    [.76, '#4e455d'], [.91, '#70586c'], [1, '#9e7880']
-  ];
-  for (const [at, color] of tones) gradient.addColorStop(at, color);
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 256, 768);
-  function shape(color, path) {
-    ctx.fillStyle = color;
+  const tail=type==='tail', side=type==='side';
+  const image=canvas(256,512), ctx=image.getContext('2d');
+  ctx.scale(1,2/3);
+  ctx.fillStyle='#c1c1c1';
+  ctx.fillRect(0,0,256,768);
+  function shape(color,path) {
+    ctx.fillStyle=color;
     ctx.fill(new Path2D(path));
   }
-  shape('#10112a47', 'M0 0H40 Q2 320 47 768H0Z M256 0H222Q263 358 212 768H256Z');
-  shape('#19182d42', 'M72 0Q43 232 86 532Q57 196 99 0Z M192 152Q234 520 181 768H207Q235 487 192 152Z');
-  shape('#b0aaf31c', 'M144 0Q183 194 159 438Q158 190 112 0Z M62 358Q90 574 89 768H108Q96 535 62 358Z');
-  const shine = (y, h, colour) => {
+  // The broad lock turns first. Finer lines sit above it and taper out.
+  shape('#41414159','M0 0H35Q4 323 41 768H0Z M256 0H208Q259 386 221 768H256Z');
+  shape('#29292939','M72 0Q43 232 86 532Q57 196 99 0Z M192 152Q234 520 181 768H207Q235 487 192 152Z');
+  shape('#ffffff47','M144 0Q183 194 159 438Q158 190 112 0Z M62 358Q90 574 89 768H108Q96 535 62 358Z');
+  const shine=(y,h)=>{
     ctx.save();
-    ctx.translate(0, y);
-    ctx.scale(1, h);
-    shape(colour, 'M5 -28L40 -12L49 -38Q67 -5 85 -21L92 1L102 -14Q157 4 181 -30L184 -2L202 -24L210 -8Q233 -6 250 -42L226 30L220 12Q202 40 178 23L180 56L162 28Q140 53 102 30L90 62L80 21L59 36L44 12L33 38Z');
-    shape('#ece0ff54', 'M51 -16L71 -9L64 21Z M188 -2Q217 -7 218 -14L201 12L191 19Z M99 0L111 4L107 13L95 6Z');
+    ctx.translate(0,y);
+    ctx.scale(1,h);
+    shape('#ffffffa0','M5 -28L40 -12L49 -38Q67 -5 85 -21L92 1L102 -14Q157 4 181 -30L184 -2L202 -24L210 -8Q233 -6 250 -42L226 30L220 12Q202 40 178 23L180 56L162 28Q140 53 102 30L90 62L80 21L59 36L44 12L33 38Z');
+    shape('#ffffffd0','M51 -16L71 -9L64 21Z M188 -2Q217 -7 218 -14L201 12L191 19Z M99 0L111 4L107 13L95 6Z');
     ctx.restore();
   };
   if (tail) {
-    shine(117, .98, '#ddd2ff83');
-    shine(567, .76, '#ddd4ff79');
-    shape('#cbc9ff35', 'M112 320Q135 514 113 736L152 699Q169 531 112 320Z');
-    shape('#bcf0ff61', 'M54 277Q94 459 72 660L82 640Q106 419 54 277Z');
-    shape('#41407e65', 'M144 126Q194 283 152 568Q215 235 144 126Z');
-    shape('#d8c3f644', 'M198 368Q228 590 156 768L184 768Q237 568 198 368Z');
+    shine(117,1.09);
+    shine(568,.81);
+    shape('#ffffff60','M112 320Q135 514 113 736L152 699Q169 531 112 320Z');
+    shape('#ffffff89','M54 277Q94 459 72 660L82 640Q106 419 54 277Z');
+    shape('#49494958','M144 126Q194 283 152 568Q215 235 144 126Z');
   } else if (side) {
-    shine(157, .88, '#cdc0f561');
-    shine(500, .44, '#cec9ff3a');
+    shine(157,.87);
+    shine(499,.41);
   } else {
-    shine(286, 1.37, '#cdb7e46b');
-    shine(130, .34, '#ceccff18');
+    shine(286,1.13);
   }
-  for (let i = 1; i < 17; i++) {
-    const x = 4 + i * 14.6, y = (i * 113) % 396;
-    ctx.strokeStyle = i % 3 === 0 ? '#ede9ff20' : '#211a3828';
-    ctx.lineWidth = .85 + i % 3;
+  for (let i=1;i<23;i++) {
+    const x=4+i*10.7, y=(i*113)%408;
+    ctx.strokeStyle=i%3===0?'#ffffff51':'#22222226';
+    ctx.lineWidth=.72+i%3;
     ctx.beginPath();
-    ctx.moveTo(x - 4, y);
-    ctx.quadraticCurveTo(x + 19 * sin(i), y + 135, x, y + 317);
+    ctx.moveTo(x-4,y);
+    ctx.quadraticCurveTo(x+19*sin(i),y+133,x,y+321);
     ctx.stroke();
   }
-  // Store the extra luminance in the painted map, not in COLOR_0. glTF
-  // requires vertex colours in [0,1]. The lower half of the tail atlas
-  // carries the cooler, light-catching underside, with the same UV seams.
-  const atlas = canvas(256, 1024);
-  const dest = atlas.getContext('2d');
-  dest.drawImage(image, 0, 0, 256, tail ? 512 : 1024);
-  if (tail) dest.drawImage(image, 0, 512, 256, 512);
-  const pixels = dest.getImageData(0, 0, 256, 1024);
-  const boost = type === 'cap' ? capGain : lockGain;
-  const linear = Array.from({length:256}, (_,i) => T.ColorManagement.colorSpaceToWorking(
-    new T.Color(i / 255, 0, 0), T.SRGBColorSpace).r);
-  const c = rgb(0);
-  for (let row = 0; row < 1024; row++) {
-    const t = (row - 512) / 512;
-    const dye = mix(0xffffff, 0xaddaff, tail ? smooth(t, .17, .71) : 0);
-    dye.multiplyScalar(boost * (tail ? 1 + 1.34 * smooth(t, .13, .74) : 1));
-    for (let i = row * 1024; i < (row + 1) * 1024; i += 4) {
-      const data = pixels.data;
-      c.setRGB(linear[data[i]], linear[data[i+1]], linear[data[i+2]]).multiply(dye).convertLinearToSRGB();
-      data[i] = c.r * 255;
-      data[i+1] = c.g * 255;
-      data[i+2] = c.b * 255;
-    }
-  }
-  dest.putImageData(pixels, 0, 0);
-  const map = texture(atlas);
-  map.wrapS = T.RepeatWrapping;
-  return map;
+  return texture(image);
 }
 
 const scalp = (azimuth, polar, lift = 0) => [
@@ -100,44 +78,81 @@ const scalp = (azimuth, polar, lift = 0) => [
 ];
 const hairT = (x, y, z) => clamp((y - 146 + .0037 * x * x) / 152, 0, z > 30 ? .93 : .63);
 
-function cap(parent, mat, plain) {
-  lathe(parent, 'Crown', mat, 112, 47, (a, t) => {
-    const angle = abs(a);
-    const end = 76 + 7 * smooth(angle, .2, .69) + 26 * smooth(angle, .56, 1.23)
-      - 8 * bell(angle, 1.52, .25) + 45 * smooth(angle, 1.42, 2.22)
-      + 18 * smooth(angle, 2.19, PI);
-    const b = end * deg * min(t / .93, 1);
-    const fold = smooth(t, .93, 1);
-    // Behind the temples the flow bends into the ties. Sample fibres
-    // tangentially to this flow, and feather out the radial crown part.
-    const sweep = clamp((PI - angle) / 1.22, 0, 1);
-    const gather = .67 * sweep ** 1.28;
-    const comb = (b - 1.23 * gather - .09 * sin(sweep * PI)) / (1 - gather);
-    const blend = smooth(angle, 1.74, 2.11) * smooth(b, .18, .48);
-    const strand = lerp(14 * a, 12 * comb, blend);
-    const channel = lerp(.5 * sin(14 * a) ** 2, 1.1 * sin(12 * comb) ** 2, blend);
-    const [x, y, z] = scalp(a, b, channel * sin(b) - .7 - 22 * fold);
-    const groove = .21 * (1 - smooth(abs(sin(strand)), 0, .47));
-    const tint = 1 - .3 * smooth(b, 1.5, 2.8) - .32 * fold - groove * sin(b);
-    const side = .5 + 16 * a / tau;
-    const fibre = angle < 1.89 ? side : .5 + 12 * comb / PI;
-    return [x, y, z, rgb(0xffffff).multiplyScalar(tint / capGain), fibre, min(.62, hairT(x, y, z))];
-  }, {ink: .74, line: ink});
-
-  // Fine, tapered strokes at the roots break up the centre part without
-  // drawing hard lines over the entire back of the head.
-  for (const s of [-1, 1]) {
-    for (let k = 0; k < 5; k++) {
-      const points = [];
-      for (let i = 0; i <= 9; i++) {
-        const t = i / 9;
-        const a = s * (PI - .1 * t - (.77 + .09 * k) * t);
-        const b = .18 + .19 * k + .22 * t ** .7;
-        points.push([...scalp(a, b, .23 + .57 * sin(t * PI)), max(.02, sin(t * PI))]);
-      }
-      line(parent, 'Parting', plain, points, .46 + .09 * (k % 3), 0x29253e, {rows: 15, cols: 5});
-    }
+// Unwrap the crown at the forehead, under the fringe. Stroke each side
+// separately from the natural part into the corresponding ponytail tie.
+function crownMap() {
+  const image=canvas(1024,512), ctx=image.getContext('2d');
+  ctx.fillStyle='#bcbcbc';
+  ctx.fillRect(0,0,1024,512);
+  ctx.translate(512,0);
+  ctx.scale(512/PI,512/PI);
+  function brush(x,y,ax,ay,bx,by,tx,ty,width,colour) {
+    ctx.beginPath();
+    ctx.moveTo(x,y);
+    ctx.bezierCurveTo(ax,ay,bx,by,tx,ty);
+    ctx.bezierCurveTo(bx,by+width*.7,ax,ay+width,x,y);
+    ctx.fillStyle=colour;
+    ctx.fill();
   }
+  for (const s of [-1,1]) {
+    ctx.save();
+    ctx.scale(s,1);
+    // Swept locks meet at staggered heights rather than mirroring each
+    // other at the centre part. The width tapers into each elastic.
+    for (let i=0;i<23;i++) {
+      const phase=i*4.72+s*1.3;
+      const y=.04+i*.135+.021*sin(phase)+.023*s;
+      const x=s*(.039*sin(y*5.5)-.022*cos(y*11))-.032+.034*cos(phase);
+      const tx=1.24+.047*cos(phase);
+      const ty=1.197+.123*(y-1.2);
+      const ax=.38+.13*sin(phase), bx=.96+.12*cos(phase);
+      const ay=y+.13*sin(3.2*y)+.047*cos(phase);
+      const by=lerp(y,ty,.62)+.072*sin(phase*.72);
+      const path=(dy,w,c) => brush(x,y+dy,ax,ay+dy,bx,by+dy*.46,tx,ty,w,c);
+      path(0,.077+.047*cos(phase),'#3a3a3a3a');
+      path(-.008,.017,'#14141461');
+      path(-.029,-.052-.028*sin(phase),'#ffffff44');
+      path(.043,.005,'#30303042');
+      if (i%3===0) path(-.046,-.012,'#ffffff60');
+    }
+    // Individual locks turn towards the temple rather than ending in a
+    // horizontal band. A few broken highlights bridge the two directions.
+    for (let i=0;i<29;i++) {
+      const a=1.13+.081*i;
+      const x=lerp(1.067,a,.5);
+      const b=1.36+.58*bell(a,1.21,.48);
+      const path=(d,w,c)=>brush(x,.014,a-.34+d,.26,a+.29+d,1.04,a,b,w,c);
+      path(0,.114,'#38383832');
+      path(.038,-.077,'#ffffff46');
+      path(.061,.019,'#2727273e');
+    }
+    for(let i=0;i<21;i++){
+      const x=.02+.082*i, y=.96+.082*sin(x*4.7)+.02*sin(7*i+s);
+      const h=.058+.048*cos(i*4.4);
+      brush(x-.02,y,x+.042,y-.057,x+.16,y+.08,x+.21,y+.067,h,'#ffffff99');
+      brush(x+.015,y+.075,x+.065,y+.045,x+.18,y+.092,x+.19,y+.11,h*.34,'#ffffff75');
+    }
+    ctx.restore();
+  }
+  return texture(image);
+}
+
+function cap(parent) {
+  const material=paint('Swept crown',crownMap(),'hair');
+  lathe(parent,'Crown',material,112,47,(r,t)=>{
+    const a=r+(r<0 ? PI:-PI);
+    const angle=abs(a);
+    const end=76+7*smooth(angle,.2,.69)+26*smooth(angle,.56,1.23)
+      -8*bell(angle,1.52,.25)+45*smooth(angle,1.42,2.22)+18*smooth(angle,2.19,PI);
+    const b=end*deg*min(t/.93,1);
+    const fold=smooth(t,.93,1);
+    const sweep=sin(7*a+1.56*b+.8*sin(3*a));
+    const channel=(.56*sweep*sweep+.21*sin(13*b+3*a))*sin(b);
+    const [x,y,z]=scalp(a,b,channel-.68-22*fold);
+    const tint=1-.18*smooth(b,1.5,2.84)-.3*fold-.07*sweep*sweep;
+    const v=lerp(min(.65,hairT(x,y,z)),min(.71,b*.346),smooth(angle,1.45,2.1));
+    return [x,y,z,pigment('crown',v,tint),.5-r/tau,b/PI];
+  },{ink:.74,line:ink});
 }
 
 // Bangs are sections on the scalp, not billboards. Control points are
@@ -163,7 +178,8 @@ function bangs(parent, mat) {
       const [x, y, z] = scalp((angle + sin(a) * max(0, width)) * deg,
         b * deg, lift + max(.01, thickness) * cos(a) - 1.4 * (1 - smooth(t, .07, .39)));
       const tint = 1.04 - .25 * smooth(t, .76, 1) - .26 * abs(sin(a)) ** 4 + .025 * cos(k);
-      return [x, y, z, rgb(0xffffff).multiplyScalar(tint / capGain), .5 + a / PI, hairT(x, y, z) + .015 * sin(k * 11.2)];
+      const v=clamp(hairT(x,y,z) + .014*sin(k*11.2),0,1);
+      return [x,y,z,pigment('crown',v,tint),.5+.5*sin(a),v];
     }, {ink: wispy ? .24 : .54, line: ink});
   });
 }
@@ -172,11 +188,11 @@ function lock(parent, name, material, s, path, gain = 1, opts = {}) {
   const points = path.map(([x, y, z, w, d, twist = 0]) => [s * x, y, z, w, d, s * twist]);
   const colour = (a, t) => {
     const shade = gain * (.96 + .085 * cos(3 * a + t * 3) - .16 * sin(a) ** 8);
-    return rgb(0xffffff).multiplyScalar(shade / lockGain);
+    return pigment(material.userData.tail ? (opts.cool ? 'inner' : 'tail') : 'side',t,shade);
   };
   sweep(parent, name, material, points, colour, {
     cols: 12, rows: (path.length - 1) * 3, ink: .61, line: ink,
-    uv: (a, t) => [.5 + a / PI, material.userData.tail ? .004 + (opts.cool ? .5 : 0) + .492 * t : t], ...opts
+    uv: (a, t) => [.5 + .5*sin(a),t], ...opts
   });
 }
 
@@ -273,8 +289,7 @@ export function buildHair(parent, mats) {
   const side = paint('Temple hair', hairMap('side'), 'hair');
   const tail = paint('Violet gradient', hairMap('tail'), 'hair');
   tail.userData.tail = true;
-  const plain = paint('Hair filaments', null, 'hair');
-  cap(parent, crown, plain);
+  cap(parent);
   bangs(parent, crown);
   const ties = [];
   for (const s of [-1, 1]) {

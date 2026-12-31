@@ -2,7 +2,7 @@
 // heights vary around the body, so the bindings follow the seams in 3D.
 import {abs, bell, canvas, cos, grid, group, lathe, lerp, line, max, min, mix,
   paint, PI, profile, rgb, sin, smooth, tau, texture} from './geometry.js';
-import {legPoint, torsoPoint, trunk} from './form.js';
+import {leg, step, torsoPoint, trunk} from './form.js';
 
 const navy = 0x34305d;
 const topEase = profile([[354,1.2,1.1,1],[385,1.9,2.3,2],[440,2.6,3.1,2.4],
@@ -111,49 +111,66 @@ function swimTop(parent, mats) {
   });
 }
 
-// Map both halves of the pelvis into two independent thigh tubes. The two
-// surfaces share their inner vertices until the legs actually diverge.
-function shortPoint(s,u,y,front,offset=0) {
-  const angle = PI/2 * u;
-  const a = s * (front ? angle : PI - angle);
-  const b = s * (front ? 2*angle-PI/2 : 1.5*PI-2*angle);
-  const hipY=min(763,y), legY=max(755,y);
-  const [x,,z] = torsoPoint(a,hipY,null,2.3+offset);
-  if (y<=721) return [x,y,z];
-  const [lx,,lz]=legPoint(s,b,legY,1.7+offset);
-  if (y>860) return [lx,y,lz];
-  const [inner,,legSide]=legPoint(s,-s*PI/2,legY,1.7+offset);
-  const close = (1-smooth(y,819,860))*(1-u)**3;
-  const t=smooth(y,721,821);
-  // Interpolate the angular coordinate before projecting the depth. A
-  // direct blend of dissimilar ellipses would lose volume halfway down.
-  const phi=lerp(angle,2*angle-PI/2,t);
-  const hipSide=trunk(hipY)[1];
-  const pole=front ? 0 : PI;
-  const hipDepth=torsoPoint(pole,hipY,null,2.3+offset)[2]-hipSide;
-  const legDepth=legPoint(s,pole,legY,1.7+offset)[2]-legSide;
-  // Keep the cloth taut across the centre until the legs separate. A
-  // concave angular interpolation alone makes a sharp vertical crease.
-  const bridge = (1-smooth(y,776,820))*(1-smooth(u,0,.47));
-  const arc = lerp(max(0,cos(phi)),cos(angle),bridge);
-  const depth = lerp(hipDepth,legDepth,t)*arc**lerp(front ? .78 : .91,1,t);
-  return [lerp(x,lx-inner*close,t),y,lerp(hipSide,legSide,t)+depth];
+// The upper panels meet along the centreline and divide at the inseam.
+// Interpolate the section radii independently of the angle. Keeping the
+// panel rows level avoids dragging a seam diagonally across a moving leg.
+function shortPoint(s,u,y,front,offset) {
+  const a=u*PI/2;
+  const upper=min(y,753), end=front?0:PI;
+  const [w,plane]=trunk(upper);
+  const ease=2.3+offset;
+  const depth=torsoPoint(end,upper,null,ease)[2]-plane;
+  const [cx,cz,rx,rz]=leg(y);
+  const [dx,dz]=step(s,y);
+  const easeLeg=1.9+offset;
+  const f=smooth(y,721,814);
+  const split=smooth(y,814,851);
+  const inner=(cx-rx-easeLeg)*split;
+  const legX=inner+(cx+rx+easeLeg-inner)*sin(a)**2;
+  const x=s*lerp((w+ease)*sin(a),legX,f)+dx;
+  const drop=smooth(y,front ? 742:725,814);
+  const angle=lerp(a,PI*u-PI/2,lerp(f,drop,(1-u)**2));
+  const centre=-PI/2*drop;
+  const phi=lerp(centre,angle,max(smooth(u,0,.24),smooth(y,783,814)));
+  const round=lerp(front ? .78:.91,1,f);
+  const radius=lerp(depth,(front?1:-1)*(rz+easeLeg),f);
+  const side=lerp(plane,cz,f)+dz;
+  // Let the fabric span the centre until it meets the two leg openings.
+  const arc=max(0,cos(phi))**round;
+  const seam=front?0:bell(x,0,13)*smooth(y,671,711)*(1-smooth(y,757,798));
+  return [x,y,side+radius*arc+2.3*seam];
 }
 
 function shortsFabric() {
-  const {img,ctx,fill}=fabric(512,512,[[0,'#404271'],[.31,'#6469a9'],
-    [.6,'#6468a5'],[.84,'#4e508e'],[1,'#3b3d73']]);
+  // The back has a curved yoke, a matching flatlock seam and different
+  // grain from the plain front. The two halves meet at the same side seam.
+  const {img,ctx,fill}=fabric(1024,512,[[0,'#404271'],[.28,'#6269a9'],
+    [.55,'#6a6dae'],[.87,'#515591'],[1,'#40447a']]);
   const side=gradient(ctx,512,[[0,'#d2d4ff'],[.45,'#92b4f2'],[1,'#ada2ec']]);
-  fill(side,'M291 0C437 184 404 304 278 512H512V0Z');
-  fill('#daeefe','M261 0C408 204 383 320 243 512H257C396 329 422 196 277 0Z');
-  fill('#fbf8ff','M311 0C443 184 413 346 289 512H342C473 244 422 153 311 0Z');
-  fill('#7a75c7','M512 120Q481 404 379 510H512Z');
-  fill('#a6e4fc','M500 165Q478 311 418 421Q470 363 500 165Z');
+  ctx.save();
+  ctx.translate(1024,0);
+  ctx.scale(-1,1);
+  fill('#4145789c','M0 0H466L417 72Q188 81 0 139Z');
+  fill('#b4b9ee9f','M0 138Q188 80 415 71L414 74Q186 84 0 141Z');
+  fill('#3a3c718c','M0 141Q188 84 414 74L414 76Q188 86 0 144Z');
+  fill('#434776bb','M0 138L3 138V394L0 438Z');
+  fill('#a8b5df66','M4 139L6 139V394L4 421Z');
+  ctx.restore();
+  for(const rear of [false,true]) {
+    ctx.save();
+    if(rear) { ctx.translate(1024,0);ctx.scale(-1,1); }
+    fill(side,'M334 0C385 133 423 316 343 512H512V0Z');
+    fill('#d8edff','M322 0C373 133 411 316 331 512H346C426 316 388 133 337 0Z');
+    fill('#fafaff','M347 0C412 208 410 366 363 512H381C427 360 419 203 347 0Z');
+    fill('#767bc4','M512 44Q505 356 420 512H512Z');
+    fill('#a6e4fc','M498 150Q483 351 441 447Q494 363 498 150Z');
+    ctx.restore();
+  }
   for (const [y,c] of [[481,'#373667'],[486,'#eeefff'],[493,'#9594e1'],[505,'#464881']]) {
     ctx.fillStyle=c;
-    ctx.fillRect(0,y,512,512-y);
+    ctx.fillRect(0,y,1024,512-y);
   }
-  return paint('Iris shorts',texture(img));
+  return paint('Iris shorts',texture(img),'stretch');
 }
 
 function swimShorts(layer, rig, mats) {
@@ -179,13 +196,19 @@ function swimShorts(layer, rig, mats) {
       const angle=u => s * (front ? u * PI/2 : PI - u * PI/2);
       const sample = (u,t) => {
         const a=angle(u),end=thigh(PI*(u-.5));
-        const y=lerp(waist(a)+2,end,t);
+        const y=lerp(635,857,t)+(waist(a)-633)*(1-smooth(t,0,.21))+(end-857)*smooth(t,.83,1);
         const shade=.99-.14*bell(t,.124,.04)-.1*bell(t,.93,.026);
-        return [...shortPoint(s,u,y,front,.7*bell(t,.97,.04)),rgb(0xffffff).multiplyScalar(shade),u,t];
+        const point=shortPoint(s,u,y,front,.7*bell(t,.97,.04));
+        return [...point,rgb(0xffffff).multiplyScalar(shade),front ? u/2 : 1-u/2,t];
       };
-      grid(leg,'Swim panel',fabric,28,36,sample,{flip:front ? s<0 : s>0,ink:.54,line:navy});
+      grid(leg,'Swim panel',fabric,32,39,sample,{flip:front ? s<0 : s>0,ink:.4,line:navy});
     }
-    rig.bind(leg,limb.legWeights);
+    // Central vertices still belong to a single waistband. Both legs
+    // must give these vertices the same weights while walking or swaying.
+    rig.bind(leg,(x,y) => {
+      const separation = max(smooth(abs(x),0,40),smooth(y,814,844));
+      return limb.legWeights(x,lerp(min(730,y),y,separation));
+    });
   }
 }
 

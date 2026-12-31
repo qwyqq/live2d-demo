@@ -38,6 +38,7 @@ export function paint(name, map = null, kind = 'fabric') {
   const hair = kind === 'hair';
   const metal = kind === 'metal';
   const knit = kind === 'knit';
+  const stretch = kind === 'stretch';
   mat.customProgramCacheKey = () => 'mio-' + kind;
   mat.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec3 vPaintNormal;\n' + shader.vertexShader
@@ -49,11 +50,22 @@ export function paint(name, map = null, kind = 'fabric') {
         #endif
         `);
     shader.fragmentShader = 'varying vec3 vPaintNormal;\n' + shader.fragmentShader
-      .replace('#include <color_fragment>', `#include <color_fragment>
+      .replace('#include <color_fragment>', `
+        ${hair && map ? `// The hair maps encode scalar strand light. If a mobile
+          // driver supplies an empty texture, fall back to the vertex dye.
+          float fibre = diffuseColor.g;
+          diffuseColor.rgb = vec3(fibre < .085 ? .53 : clamp(fibre,.24,1.));
+        ` : ''}
+        #include <color_fragment>
         vec3 n = normalize(vPaintNormal);
         if (!gl_FrontFacing) n = -n;
         float light = dot(n, vec3(-.43, .55, .714));
         float shade = .55 * smoothstep(-.52,.74,light) + .45 * smoothstep(.0,.16,light);
+        ${stretch ? `// Diffused light preserves a continuous seam across panels.
+          shade = .18 + .71*smoothstep(-.68,.98,light);
+          float clothLight=max(0.,dot(n,vec3(-.28,.44,.85)));
+          diffuseColor.rgb *= .98 + .11*pow(clothLight,6.);
+        ` : ''}
         ${knit ? `// A wide, diffused key on the sweater follows the normals
           // across the whole panel, including the return into the armhole.
           shade = .84 * smoothstep(-.19,.96,light) + .16 * smoothstep(-.09,.30,light);
