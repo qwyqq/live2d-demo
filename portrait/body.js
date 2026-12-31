@@ -1,33 +1,7 @@
-import {batch, bell, cos, group, lathe, lerp, line, max, mix,
+import {bell, cos, group, lathe, lerp, line, max, mix,
   sin, smooth, sweep} from './geometry.js';
 import {armPath, legPoint, torsoPoint, trunk} from './form.js';
-
-function hand(parent, mats, s) {
-  const stroke = {ink: .59, line: 0x8d4751};
-  const local = points => points.map(([x, ...rest]) => [s * x, ...rest]);
-  sweep(parent, 'Palm', mats.skin, local([
-    [183,716,12,7.9,7.8],[185.7,724,12,11.9,10.5],[188,741,13,14.7,10.3],
-    [194,753,14,17.1,9.3],[197,763,14,16,7.6],[199,769,14,11.7,5.5],[199,772,14,1,1]
-  ]), (a, t) => mix(0xffe8da, 0xe8958d, .18 + .14 * smooth(t, .53, 1)),
-  {...stroke, cols: 16, rows: 15});
-  const lengths = [29,33,30,23];
-  for (let i = 0; i < 4; i++) {
-    const x = 185.4 + 7.76 * i, y = 764 - (i === 3 ? 3 : 0);
-    const spread = 1.6 + i * 2.36, length = lengths[i], w = i === 3 ? 3.52 : 4.05;
-    sweep(parent, 'Finger', mats.skin, local([
-      [x-1,754,14,2.8,3.8],[x,y,15,w + .46,5.1],
-      [x + spread * .53, y + .43 * length,16,w,4.3],
-      [x + spread * .87, y + .78 * length,13 - i * .75,w * .84,3.7],
-      [x + spread, y + length,8.1 - i * 1.4,w * .66,3],[x + spread,y + length + 1.6,6.2 - i * 1.4,.08,.08]
-    ]), (a, t) => mix(0xffe4d5, 0xf49e90, .22 + .38 * smooth(t, .56, 1) - .14 * cos(a)),
-    {ink: .42, line: 0xb35f62, cols: 8, rows: 11});
-  }
-  sweep(parent, 'Thumb', mats.skin, local([
-    [187,740,11,1.2,1.6],[182,746,10,6.6,6.2],[177,753,10,5.6,5.7],
-    [174,763,9,5,5.2],[174,772,10,4.5,4.2],[176,776,10,.1,.1]
-  ]), (a,t) => mix(0xffe4d4, 0xf19b8a, .45 * t * t), {...stroke, cols: 10, rows: 12});
-}
-
+import {buildHand} from './hands.js';
 
 function upperBody(parent, mats) {
   lathe(parent, 'Neck and shoulders', mats.skin, 64, 36, (a,t) => {
@@ -64,9 +38,8 @@ export function buildBody(parent,rig,mats) {
   const armsLayer = group(common,'Arms');
   const legsLayer = group(common,'Legs');
   for (const limb of rig.limbs) {
-    const {s, handArt, armWeights, legWeights, label} = limb;
-    hand(handArt,mats,s);
-    batch(handArt);
+    const {s, armWeights, legWeights, label} = limb;
+    buildHand(limb,rig,mats);
     const arm = group(armsLayer,'Arm '+label);
     arms(arm,mats,s);
     rig.bind(arm,armWeights);

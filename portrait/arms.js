@@ -1,4 +1,4 @@
-import {bell, canvas, cos, group, max, min, mix, paint, PI, sin,
+import {bell, canvas, cos, group, lathe, max, min, mix, paint, sin,
   smooth, sweep, tau, texture} from './geometry.js';
 import {armPath} from './form.js';
 const ink = 0x1e1a30;
@@ -28,7 +28,6 @@ function knittedSleeve() {
 }
 
 function sleeve(parent, mats, s) {
-  const local = points => points.map(([x, ...rest]) => [s * x, ...rest]);
   const path = armPath(s, [
     [-.2,-.2,-2],[3,3,-2],[4,4.6,-2],[4,5.5],[6.1,7.1],[7.1,8.2],
     [10.6,10.5],[13.5,12.6],[14.8,15.3],[11.9,12.4],[12.9,12.6],
@@ -50,17 +49,35 @@ function sleeve(parent, mats, s) {
     return mix(0x252337, 0x4b485b, min(1, max(.03, shade)));
   }, {rows: 52, cols: 22, ink: .89, line: ink,
     scale: (a,t) => 1 + .117 * folds(a, t), uv: (a,t) => [.5 + s * a / tau, t]});
-  sweep(parent, 'Ribbed cuff', mats.cloth, local([
-    [173.5,690.4,10.7,21.4,20],[174.6,694,11,25.7,25],[179.6,707,12,24.4,23.8],
-    [184.5,719.5,12.5,24.8,23.7],[185.4,722,12.5,23,22.4],[185,721,12.5,14,13]
-  ]), (a,t) => mix(0x27243a, 0x494659, .18 + .18 * sin(t * PI) + .38 * cos(16 * a) ** 2),
-  {ink: .68, line: ink, cols: 64, rows: 11, scale: a => 1 + .017 * cos(32 * a)});
+}
+
+function cuff(parent,mats,s) {
+  // The cuff folds back over its lining. Keep the section perpendicular
+  // to the wrist even where the inner rows reverse direction.
+  const rings=[
+    [688,18.9,17,.1],[690.5,22.5,21,.6],[694,24.6,23.6,.86],
+    [705,24.1,23.6,1],[716,24.2,23.5,.91],[719.8,24.4,23.3,.82],
+    [721.9,23.1,22.1,.66],[722.5,20,19,.51],[722,17.3,16,.26],
+    [720,15.4,14.3,.09],[715,13.9,12.8,.01],[710,5,4.8,0]
+  ];
+  lathe(parent,'Ribbed cuff',mats.cloth,64,rings.length-1,(a,t,i,j)=>{
+    const [y,w,d,gain]=rings[j];
+    const rib=cos(32*a);
+    const r=1+.016*gain*rib;
+    const u=w*r*sin(a);
+    return [s*(186+.325*(y-727))+.951*u,y-s*.309*u,12+d*r*cos(a),
+      mix(0x231f36,0x504a66,gain*(.52+.17*rib))];
+  },{ink:.63,line:ink});
 }
 
 export function buildSleeves(parent,rig,mats) {
   for (const limb of rig.limbs) {
     const layer = group(parent,'Sleeve '+limb.label);
     sleeve(layer,mats,limb.s);
-    rig.bind(layer,limb.armWeights);
+    const weights = new Map(layer.children.map(part=>[part,limb.armWeights]));
+    const start=layer.children.length;
+    cuff(layer,mats,limb.s);
+    for (const part of layer.children.slice(start)) weights.set(part,()=>[[limb.wrist,1]]);
+    rig.bind(layer,weights);
   }
 }

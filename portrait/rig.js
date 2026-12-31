@@ -2,6 +2,7 @@ import * as T from 'three';
 import {abs, batch, clamp, group, max, PI, sin, smooth} from './geometry.js';
 import {landmarks, step} from './form.js';
 import {makeTresses} from './hair-motion.js';
+import {makeFingers} from './hands.js';
 
 const vector = ([x,y,z]) => new T.Vector3(x, -y, z);
 const identity = new T.Matrix4();
@@ -48,8 +49,13 @@ export function makeRig(root) {
     const near = bone('Elbow flex 1 '+label, shoulder, side('elbow'));
     const far = bone('Elbow flex 2 '+label, shoulder, side('elbow'));
     const wrist = bone('Wrist '+label, elbow, side('wrist'));
-    const twist = bone('Forearm roll '+label, elbow, side('wrist'));
+    const fingers = makeFingers(bone,wrist,s,label);
+    // Distribute the palm reversal over the forearm. With a single
+    // intermediate joint, linear skinning pinches the middle by nearly 30%.
+    const rolls = ['Quarter roll','Forearm roll','Three-quarter roll','Palm roll']
+      .map(name => bone(name+' '+label, elbow, side('wrist')));
     const axisOfRoll = wrist.position.clone().normalize();
+    const upperAxis = elbow.position.clone().normalize(), extend = new T.Quaternion();
     const flick = new T.Quaternion(), zAxis = new T.Vector3(0,0,1);
     const thigh = bone('Thigh '+label, hips, side('thigh'));
     const knee = bone('Knee '+label, thigh, side('knee'));
@@ -63,8 +69,12 @@ export function makeRig(root) {
       if (f < 1) return blend(shoulder,near,f);
       if (f < 2) return blend(near,far,f-1);
       if (y < 622) return blend(far,elbow,f-2);
-      if (y < 684) return blend(elbow,twist,smooth(y,622,684));
-      return blend(twist,wrist,smooth(y,684,722));
+      if (y < 693) {
+        const t=(y-622)/71*rolls.length;
+        const i=Math.min(rolls.length-1,Math.floor(t));
+        return blend(i ? rolls[i-1] : elbow,rolls[i],t-i);
+      }
+      return blend(rolls[rolls.length-1],wrist,smooth(y,693,722));
     }
     function legWeights(x,y) {
       if (y < 842) return blend(hips,thigh,smooth(y,731,842));
@@ -75,17 +85,23 @@ export function makeRig(root) {
     function arm({wave, wavePhase, breathe, sway}) {
       const lift = s > 0 ? wave : 0;
       clavicle.rotation.z = s * (.078 * lift + .005 * breathe);
-      shoulder.rotation.set(-.043 * lift - .016 * breathe, -.41 * s * lift,
-        s * (-.048 + .816 * lift + .008 * breathe) - .013 * sway);
-      const flex = lift ** .84 * (1.95 + .076 * sin(wavePhase - .26));
+      // Lead with a bent elbow. The forearm comes forward, then the upper
+      // arm swivels out as the palm reaches its greeting position.
+      const swing = lift * smooth(lift,0,1), reach = 5*lift*(1-lift)**1.5;
+      shoulder.rotation.set(.01*reach - .043*lift - .016*breathe, -.41*s*lift,
+        s*(-.048 + .816*swing - .092*reach + .008*breathe) - .013*sway);
+      shoulder.quaternion.multiply(extend.setFromAxisAngle(upperAxis,s*1.17*reach));
+      const flex = (1-(1-lift)**2.1) * (1.95 + .076 * sin(wavePhase - .26));
       elbow.rotation.set(-.052 * lift - .017 * breathe, -.13 * s * lift, s * flex);
       near.quaternion.identity().slerp(elbow.quaternion,1/3);
       far.quaternion.identity().slerp(elbow.quaternion,2/3);
       const roll = -s * (.51 + (PI - .67) * lift);
-      twist.quaternion.setFromAxisAngle(axisOfRoll,roll*.50);
+      for(let i=0;i<rolls.length;i++)
+        rolls[i].quaternion.setFromAxisAngle(axisOfRoll,roll*(i+1)/rolls.length);
       wrist.quaternion.setFromAxisAngle(axisOfRoll,roll);
       flick.setFromAxisAngle(zAxis,s*(-.12 + lift * (.28*sin(wavePhase)+.16)));
       wrist.quaternion.multiply(flick);
+      fingers.pose(lift,wavePhase,breathe,sway);
     }
 
     // Two-segment inverse kinematics. Keep the ankle fixed as the pelvis
@@ -113,7 +129,7 @@ export function makeRig(root) {
       knee.quaternion.copy(upperRotation).invert().multiply(lowerRotation);
       ankle.quaternion.copy(lowerRotation).invert();
     }
-    return {s,label,handArt,footArt,arm,plant,armWeights,legWeights,clavicle,shoulder,elbow};
+    return {s,label,handArt,footArt,arm,plant,armWeights,legWeights,clavicle,shoulder,elbow,wrist,fingers};
   });
 
   const tresses=makeTresses({bone,rest,chest,neck,head,limbs});
@@ -128,18 +144,63 @@ export function makeRig(root) {
   };
   const skirtWeights = (x,y) => blend(hips,skirt,smooth(y,715,821));
 
-  // Batch before skinning so each material needs a single draw, even for
-  // small features such as the placket, cuffs, piping and contact outlines.
+  // Each vertex is a convex combination of the bones it follows. A sphere
+  // containing all their transformed bounds therefore contains the entire
+  // moving mesh, including the space between a sleeve and its lifted cuff.
+  const bounds = [];
+  const vertex = new T.Vector3(), transformed = new T.Sphere();
+  function measure(mesh) {
+    const {position,skinIndex,skinWeight} = mesh.geometry.attributes;
+    const boxes = new Map();
+    for (let i=0; i<position.count; i++) {
+      vertex.fromBufferAttribute(position,i);
+      for (let k=0;k<4;k++) {
+        if (!skinWeight.getComponent(i,k)) continue;
+        const joint = bones[skinIndex.getComponent(i,k)];
+        if (!boxes.has(joint)) boxes.set(joint,new T.Box3());
+        boxes.get(joint).expandByPoint(vertex);
+      }
+    }
+    const parts = [];
+    for (const [joint,box] of boxes) {
+      const sphere = box.getBoundingSphere(new T.Sphere());
+      sphere.center.sub(rest.get(joint));
+      parts.push({joint,sphere});
+    }
+    bounds.push({mesh,parts});
+    mesh.boundingSphere = new T.Sphere();
+    mesh.frustumCulled = false;
+  }
+
+  // Three updates the world matrices before the scene's onBeforeRender.
+  // Only the small per-bone bounds move here. Vertex skinning stays on GPU.
+  function updateBounds() {
+    for (const {mesh,parts} of bounds) {
+      const sphere = mesh.boundingSphere.makeEmpty();
+      for (const part of parts) {
+        sphere.union(transformed.copy(part.sphere).applyMatrix4(part.joint.matrixWorld));
+      }
+      sphere.applyMatrix4(mesh.bindMatrixInverse);
+      sphere.radius += 1;
+      mesh.frustumCulled = true;
+    }
+  }
+
+  // Adjacent fingers share a material and can overlap in the rest pose.
+  // Assign their weights before batching. Other layers share one field
+  // across all pieces and can be weighted after batching as usual.
   function bind(layer, weights) {
-    batch(layer);
-    for (const part of [...layer.children]) {
+    const separate = weights instanceof Map;
+    if (!separate) batch(layer);
+    for (const part of layer.children) {
       if (!part.isMesh || part.isSkinnedMesh) continue;
+      const sample = separate ? weights.get(part) : weights;
       const geometry = part.geometry;
       const pos = geometry.attributes.position;
       const index = new Uint16Array(pos.count * 4);
       const weight = new Float32Array(pos.count * 4);
       for (let i=0; i<pos.count; i++) {
-        const influences = weights(pos.getX(i), -pos.getY(i), pos.getZ(i));
+        const influences = sample(pos.getX(i), -pos.getY(i), pos.getZ(i));
         for (let j=0; j<influences.length; j++) {
           const [joint,factor] = influences[j];
           index[i*4+j] = ids.get(joint);
@@ -148,11 +209,14 @@ export function makeRig(root) {
       }
       geometry.setAttribute('skinIndex', new T.Uint16BufferAttribute(index,4));
       geometry.setAttribute('skinWeight', new T.Float32BufferAttribute(weight,4));
-      const mesh = new T.SkinnedMesh(geometry,part.material);
+    }
+    if (separate) batch(layer);
+    for (const part of [...layer.children]) {
+      if (!part.isMesh || part.isSkinnedMesh) continue;
+      const mesh = new T.SkinnedMesh(part.geometry,part.material);
       mesh.name = part.name;
       mesh.bind(skeleton,identity);
-      // The hand and sleeve move outside their bind-pose bounding spheres.
-      mesh.frustumCulled = false;
+      measure(mesh);
       layer.remove(part);
       layer.add(mesh);
     }
@@ -175,5 +239,6 @@ export function makeRig(root) {
     }
     tresses.pose({wind,lag,sway,dt});
   }
-  return {bones, skeleton, limbs, tresses:tresses.chains, headArt, bind, torsoWeights, skirtWeights, pose};
+  return {bones, skeleton, limbs, tresses:tresses.chains, headArt, bind, updateBounds,
+    torsoWeights, skirtWeights, pose};
 }

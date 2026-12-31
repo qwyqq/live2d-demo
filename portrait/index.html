@@ -6,28 +6,29 @@
   <meta name="theme-color" content="#1c1a39">
   <title>星野 澪 · 3D 角色展示</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect fill='%23262547' width='48' height='48' rx='12'/%3E%3Cpath fill='%23edd3ff' d='M24 4Q25 23 44 24Q25 25 24 44Q23 25 4 24Q23 23 24 4'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./stage.css?v=motion7">
+  <link rel="stylesheet" href="./stage.css?v=pose8">
   <script type="importmap">
   {"imports":{
     "three":"../studio3d/vendor/three.module.min.js",
-    "./geometry.js":"./geometry.js?v=motion7",
-    "./arms.js":"./arms.js?v=motion7",
-    "./uniform.js":"./uniform.js?v=motion7",
-    "./hair.js":"./hair.js?v=motion7",
-    "./hair-motion.js":"./hair-motion.js?v=motion7",
-    "./motion.js":"./motion.js?v=motion7",
-    "./skirt.js":"./skirt.js?v=motion7",
-    "./form.js":"./form.js?v=motion7",
-    "./body.js":"./body.js?v=motion7",
-    "./swim.js":"./swim.js?v=motion7",
-    "./shoes.js":"./shoes.js?v=motion7",
-    "./rig.js":"./rig.js?v=motion7",
-    "./wardrobe.js":"./wardrobe.js?v=motion7",
-    "./export.js":"./export.js?v=motion7"
+    "./geometry.js":"./geometry.js?v=pose8",
+    "./arms.js":"./arms.js?v=pose8",
+    "./uniform.js":"./uniform.js?v=pose8",
+    "./hair.js":"./hair.js?v=pose8",
+    "./hair-motion.js":"./hair-motion.js?v=pose8",
+    "./hands.js":"./hands.js?v=pose8",
+    "./motion.js":"./motion.js?v=pose8",
+    "./skirt.js":"./skirt.js?v=pose8",
+    "./form.js":"./form.js?v=pose8",
+    "./body.js":"./body.js?v=pose8",
+    "./swim.js":"./swim.js?v=pose8",
+    "./shoes.js":"./shoes.js?v=pose8",
+    "./rig.js":"./rig.js?v=pose8",
+    "./wardrobe.js":"./wardrobe.js?v=pose8",
+    "./export.js":"./export.js?v=pose8"
   }}
   </script>
   <link rel="modulepreload" href="../studio3d/vendor/three.module.min.js">
-  <link rel="modulepreload" href="./mesh.js?v=motion7">
+  <link rel="modulepreload" href="./mesh.js?v=pose8">
 </head>
 <body data-sky="night">
   <div class="sky" aria-hidden="true">
@@ -158,7 +159,7 @@
   <div id="error" role="status">正在加载星野澪…</div>
   <noscript>请启用 JavaScript 查看三维角色。</noscript>
   <script type="module">
-    import('./main.js?v=motion7').catch(error => {
+    import('./main.js?v=pose8').catch(error => {
       console.error(error);
       document.querySelector('#error').innerHTML =
         '3D 模型加载失败，请刷新页面或检查 WebGL 2 支持。<a href="../live2d.html?lang=zh">打开 2.5D 版 →</a>';

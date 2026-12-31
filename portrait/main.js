@@ -1,8 +1,8 @@
 import * as T from 'three';
-import {build} from './mesh.js?v=motion7';
+import {build} from './mesh.js?v=pose8';
 import {clamp, lerp, max, min, sin, cos, PI, tau} from './geometry.js';
 import {motion} from './motion.js';
-import {Orbit} from './orbit.js?v=motion7';
+import {Orbit} from './orbit.js?v=pose8';
 
 const $ = id => document.getElementById(id);
 const scene = new T.Scene();
@@ -15,6 +15,7 @@ $('stage').append(canvas);
 const query = new URLSearchParams(location.search);
 const model = await build(query.get('outfit') || (query.get('focus') === 'jacket' ? 'sailor' : 'swim'));
 scene.add(model.root);
+scene.onBeforeRender = model.rig.updateBounds;
 const animate = motion(model);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const state = {
@@ -167,7 +168,8 @@ function adaptResolution(elapsed, active) {
 }
 
 function frameCamera(dt) {
-  const v = orbit.update(camera, dt, !orbit.preset, state.reduced, points.size, state.spin);
+  const v = orbit.update(camera, dt, !orbit.preset, state.reduced, points.size, state.spin,
+    state.time - state.wave < 3.1);
   model.root.rotation.y = state.yaw = v.yaw;
   const floor = $('shadow');
   const elevation = cos(v.pitch);

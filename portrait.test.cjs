@@ -30,7 +30,8 @@ function verifyFile(path, outfit) {
   };
   const hidden = outfit === 'sailor' ? 'swim' : 'sailor';
   assert.ok(!names.includes(hidden), 'Export included a hidden outfit');
-  for (const name of ['Face_front','Hips','Elbow L','Wrist R','Knee R',...garments[outfit]]) {
+  for (const name of ['Face_front','Hips','Elbow L','Wrist R','Knee R','Thumb L 3',
+    'Little R 3','Ponytail L 6',...garments[outfit]]) {
     assert.ok(names.includes(name), 'Missing ' + name);
   }
   assert.ok(gltf.images.length >= 7 && gltf.meshes.length >= 24);
@@ -167,6 +168,70 @@ async function verifyHair(page) {
   console.log('PASS hair dynamics',result);
 }
 
+async function verifyHands(page) {
+  const result = await page.evaluate(async () => {
+    const {makeRig} = await import('./rig.js');
+    const {motion} = await import('./motion.js');
+    const {Orbit} = await import(performance.getEntriesByType('resource').find(r => r.name.includes('/orbit.js')).name);
+    const {buildHand} = await import('./hands.js');
+    const {buildSleeves} = await import('./arms.js');
+    const T = await import('three');
+    const root = new T.Group(), rig = makeRig(root);
+    const mats = {skin:new T.MeshBasicMaterial(),cloth:new T.MeshBasicMaterial()};
+    for (const limb of rig.limbs) buildHand(limb,rig,mats);
+    buildSleeves(root,rig,mats);
+    const v = new T.Vector3(), w = new T.Vector3();
+    const spread = side => root.getObjectByName('Thumb '+side+' 3').getWorldPosition(v)
+      .distanceTo(root.getObjectByName('Little '+side+' 3').getWorldPosition(w));
+    const spans = [];
+    let outside = 0, vertices = 0;
+    for (const wave of [0,.4,.83,1,.76,.17,0]) {
+      root.rotation.y = wave*5.2;
+      rig.pose({wave,wavePhase:wave*7,breathe:0,sway:0,tilt:0,yaw:0,
+        nod:0,wind:0,lag:0,dt:1/30});
+      root.updateMatrixWorld(true);
+      rig.updateBounds();
+      spans.push([spread('L'),spread('R')]);
+      root.traverse(mesh => {
+        if (!mesh.isSkinnedMesh) return;
+        for (let i=0;i<mesh.geometry.attributes.position.count;i++) {
+          mesh.getVertexPosition(i,v);
+          if (!mesh.frustumCulled || !mesh.boundingSphere.containsPoint(v)) outside++;
+          vertices++;
+        }
+      });
+    }
+    // Distance in XZ bounds the projected horizontal extent for every yaw.
+    // Include the camera easing from portrait as well as the return stroke.
+    const orbit = new Orbit(), camera = new T.OrthographicCamera();
+    const animate = motion({pose:rig.pose,expression(){}});
+    orbit.fit(390,844,92,99);
+    orbit.frame('full');
+    root.rotation.y=0;
+    const hand=rig.limbs[1].handArt.children[0];
+    let margin=Infinity;
+    for (let i=0;i<=93;i++) {
+      const time=i/30;
+      const view=orbit.update(camera,1/30,false,false,false,false,true);
+      animate({time,wave:0,turn:-10,tap:-10,focus:-10,lookX:0,lookY:0,yaw:0,reduced:false},1/30);
+      root.updateMatrixWorld(true);
+      for (let k=0;k<hand.geometry.attributes.position.count;k+=3) {
+        hand.getVertexPosition(k,v).applyMatrix4(hand.matrixWorld);
+        margin=Math.min(margin,195-Math.hypot(v.x,v.z)*844/view.span);
+      }
+    }
+    orbit.update(camera,1/30,false,true,false,false,false);
+    return {spans,outside,vertices,margin,restored:orbit.view.span===orbit.full};
+  });
+  const {spans,outside,vertices} = result;
+  assert.ok(spans[3][0] > 1.25*spans[0][0], 'Fingers did not open on the raised hand');
+  assert.ok(Math.abs(spans[0][0]-spans.at(-1)[0]) < .01, 'Fingers did not relax');
+  assert.ok(spans.every(p => Math.abs(p[1]-spans[0][1]) < .01), 'The other hand moved');
+  assert.ok(vertices > 30000 && !outside, 'Moving hand or sleeve escaped its render bounds');
+  assert.ok(result.margin>6 && result.restored,'A waving fingertip left the phone viewport or the camera did not return');
+  console.log('PASS finger motion and bounds across',vertices,'skinned vertex samples, margin',result.margin);
+}
+
 async function verifyShare(page) {
   // Exercise both clipboard paths without touching the user's clipboard.
   await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{configurable:true,
@@ -220,6 +285,7 @@ async function alphaBox(path, includeColumn = () => true) {
     fs.mkdirSync('debug', {recursive:true});
     await verifyOrbit(page);
     await verifyHair(page);
+    await verifyHands(page);
     await layout(page, false);
     await page.screenshot({path:'debug/mio-phone.png'});
     assert.equal(await page.getAttribute('body','data-outfit'), 'swim');

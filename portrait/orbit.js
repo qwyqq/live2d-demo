@@ -17,6 +17,7 @@ const tenth = value => Math.round(value * 10) / 10;
 export class Orbit {
   constructor() {
     this.preset = 'portrait';
+    this.waving = false;
     this.goal = {x:0, y:450, z:0, span:800, yaw:0, pitch:0};
     this.view = {...this.goal};
     this.speed = 0;
@@ -47,7 +48,9 @@ export class Orbit {
     if (!this.width) return;
     let span = this.portrait, y = this.portraitY;
     if (name === 'full') {
-      span = this.full;
+      // A raised hand sweeps forward as well as sideways. Reserve the
+      // horizontal reach even on a narrow display viewed at an oblique angle.
+      span = this.waving ? max(this.full,736 / this.aspect) : this.full;
       y = 727.5 + this.offset * span;
     } else if (Object.hasOwn(regions, name)) {
       const region = regions[name];
@@ -122,7 +125,11 @@ export class Orbit {
     this.speed = inertia ? lerp(this.speed, clamp(delta * 1000 / elapsed, -3.7, 3.7), .45) : 0;
   }
 
-  update(camera, dt, fast, reduced, held, spin) {
+  update(camera, dt, fast, reduced, held, spin, waving = false) {
+    if (this.waving !== waving) {
+      this.waving = waving;
+      if (this.preset === 'full') this.frame('full');
+    }
     const g = this.goal, v = this.view;
     if (spin) g.yaw += dt * tau / 15;
     if (!held && this.speed) {

@@ -285,8 +285,8 @@ export function batch(parent) {
     const total = pieces.reduce((n, m) => n + m.geometry.attributes.position.count, 0);
     const g = new T.BufferGeometry();
     const attrs = Object.entries(pieces[0].geometry.attributes);
-    for (const [name, {itemSize}] of attrs) {
-      g.setAttribute(name, new T.BufferAttribute(new Float32Array(total * itemSize), itemSize));
+    for (const [name, {itemSize,array}] of attrs) {
+      g.setAttribute(name, new T.BufferAttribute(new array.constructor(total * itemSize), itemSize));
     }
     const indices = [];
     let offset = 0;
