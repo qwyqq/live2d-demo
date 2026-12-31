@@ -46,8 +46,8 @@ export function motion(model) {
     const nod = .016 * breathe + .096 * y + .075 * react + .027 * lift - .03 * abs(headTurn);
     const tilt = .029 * sin(time * 1.16) * idle - .051 * headTurn - .077 * lift + .066 * react;
     const yaw = .466 * headTurn + .146 * x + .046 * sin(time * .695) * idle - .047 * lift;
-    const impulse = clamp((state.yaw + yaw) - previousYaw, -.13, .13);
-    previousYaw = state.yaw + yaw;
+    const impulse = clamp(yaw - previousYaw, -.13, .13);
+    previousYaw = yaw;
     // Damped rotational follow-through on the hair. Integrate in short
     // steps so an underpowered device never injects energy into the spring.
     velocity += idle * impulse * 2.15;
@@ -65,6 +65,6 @@ export function motion(model) {
       lookX: clamp(.91 * x + .72 * headTurn + glances * idle, -1, 1),
       lookY: clamp(.77 * y + .078 * breathe, -1, 1)
     });
-    model.pose({wave: lift, wavePhase: (greet - .96) * 10.6, breathe, tilt, yaw, nod, wind, sway, lag});
+    model.pose({wave: lift, wavePhase: (greet - .96) * 10.6, breathe, tilt, yaw, nod, wind, sway, lag:idle*lag, dt:idle*dt});
   };
 }

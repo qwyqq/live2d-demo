@@ -22,13 +22,9 @@ export async function build(outfit='swim') {
   batch(rig.headArt);
   const closet = wardrobe(root,rig,mats,body);
   closet.wear(outfit);
-  function pose({wave=0, wavePhase=0, breathe=0, tilt=0, yaw=0, nod=0, sway=0, wind=0, lag=0}={}) {
-    rig.pose({wave,wavePhase,breathe,tilt,yaw,nod,sway,wind});
-    ties.forEach((tail,i)=>{
-      const sign=i*2-1;
-      tail.rotation.set(-nod+.023*wind+.09*Math.abs(yaw),
-        -.63*yaw,-.81*tilt+.026*sign*wind+lag);
-    });
+  ties.forEach((art,i)=>rig.bind(art,rig.tresses[i].weights));
+  function pose({wave=0, wavePhase=0, breathe=0, tilt=0, yaw=0, nod=0, sway=0, wind=0, lag=0, dt=0}={}) {
+    rig.pose({wave,wavePhase,breathe,tilt,yaw,nod,sway,wind,lag,dt});
   }
   pose();
   return {root,pose,expression,closet,rig};

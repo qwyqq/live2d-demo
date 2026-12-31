@@ -46,7 +46,7 @@ function emblem(ctx,fill,x,y,w,h,light) {
 
 function panels() {
   const {img,ctx,fill}=fabric(1024,768,[[0,'#9aa5ec'],[.24,'#d7eeff'],
-    [.42,'#fcfaff'],[.62,'#f5f5ff'],[.83,'#b9c5f6'],[1,'#e9edff']]);
+    [.42,'#edf1ff'],[.62,'#e9ecff'],[.83,'#b9c5f6'],[1,'#e9edff']]);
   const side=gradient(ctx,768,[[0,'#8278cf'],[.4,'#9391df'],[.7,'#625fa6'],[1,'#38375f']]);
   const inset=gradient(ctx,768,[[0,'#e1d8ff'],[.6,'#9ee6fa'],[1,'#88a4ec']]);
   ctx.translate(512,0);
@@ -59,7 +59,8 @@ function panels() {
     fill('#48477e','M175 310C220 514 121 514 121 768H290Q316 466 307 352Q293 581 245 701Q184 610 175 310Z');
     fill(inset,'M132 53Q91 169 161 332Q201 392 106 660Q196 531 178 353Q132 176 132 53Z');
     fill('#fcfaff','M178 395Q151 477 120 520Q141 477 178 395Z');
-    fill('#b0adeb','M136 348Q126 453 72 549Q119 497 136 348Z');
+    fill('#b5b9eb','M113 188C106 267 147 306 140 418Q134 488 82 541C149 451 145 396 117 268Z');
+    fill('#f8fcff','M126 261Q156 345 143 415Q147 359 126 261Z');
     fill('#f6fbff','M380 181Q309 336 360 558Q346 390 380 181Z');
     fill(inset,'M409 76Q377 263 391 404Q400 480 472 615Q394 399 409 76Z');
     fill('#bbb9f4','M493 0Q442 120 410 315Q473 186 512 170V0Z');
@@ -75,29 +76,44 @@ function swimTop(parent, mats) {
   // A connected shoulder yoke runs across the top and around both arms.
   // The upper and lower edges of each opening use the same samples as its
   // rolled binding, even at the narrowest part of the strap.
-  const cols=96, yoke=11, half=10;
+  const cols=96, yoke=11, half=12;
+  const angle=i=>tau*(i/cols-.5);
+  // Use equal steps along the ellipse. Uniform azimuth samples leave a
+  // long, almost straight chord where the side meets the front panel.
   function opening(i) {
-    const u=(abs(i-cols/2)-cols/4)/half;
-    const r=Math.sqrt(max(0,1-u*u));
-    return [411-31*r,411+42*r+3*smooth(abs(u),1,1.22)];
+    const centre=i<cols/2 ? cols/4 : 3*cols/4;
+    const u=(i-centre)/half;
+    if(abs(u)>1) return [angle(i),418,418+4*smooth(abs(u),1,1.22)];
+    const theta=u*PI/2;
+    const r=cos(theta), k=sin(theta);
+    const a=angle(centre+half*k);
+    return [a,418-40*r,418+41*r];
   }
   lathe(parent,'Swim top',fabric,cols,46,(a,t,i,j)=>{
-    const [upper,lower]=opening(i);
-    const y=j<=yoke ? lerp(neckline(a),upper,j/yoke)
-      : lerp(lower,hem(a),(j-yoke-1)/(45-yoke));
-    const shadow = .17*bell(y,neckline(a)+6,5)+.18*bell(y,hem(a)-18,5)+.13*bell(y,540,35);
-    return [...at(a,y),rgb(0xffffff).multiplyScalar(1-shadow),.5+a/tau,(y-box[0])/(box[1]-box[0])];
-  },{ink:.6,line:navy,omit:(i,j)=>j===yoke && abs(abs(i+.5-cols/2)-cols/4)<half});
+    const [arc,upper,lower]=opening(i);
+    const side=j<=yoke ? j/yoke : (j-yoke-1)/(45-yoke);
+    const follow=j<=yoke ? side : 1-smooth(side,0,.68);
+    const phi=lerp(a,arc,follow);
+    const y=j<=yoke ? lerp(neckline(a),upper,side) : lerp(lower,hem(a),side);
+    const edge=abs(abs(i-cols/2)-cols/4)<=half ? 1:0;
+    const shadow=.15*bell(y,neckline(a)+6,5)+.15*bell(y,hem(a)-18,5)+.1*bell(y,540,35)
+      +.16*edge*bell(y,j<=yoke?upper:lower,6);
+    return [...at(phi,y),rgb(0xffffff).multiplyScalar(1-shadow),.5+phi/tau,(y-box[0])/(box[1]-box[0])];
+  },{ink:.57,line:navy,omit:(i,j)=>j===yoke && abs(abs(i+.5-cols/2)-cols/4)<half});
   lathe(parent,'Swim binding',mats.cloth,cols,7,(a,t) => {
     const y=neckline(a)-.94 + (5.9 - 2.4*sin(a)**4)*t;
     return [...at(a,y,.5 + .89*sin(t*PI)),mix(0x373969,0xb3d7ff,.12+.81*bell(t,.71,.14))];
   },{ink:.43,line:navy});
   for (const centre of [cols/4,3*cols/4]) {
     const edge=Array.from({length:4*half+1},(_,k)=>{
-      const i=centre+half-abs(2*half-k);
-      return at(tau*(i/cols-.5),opening(i)[k>2*half ? 1 : 0],.8);
+      const [a,top,bottom]=opening(centre+half-abs(2*half-k));
+      const y=k>2*half ? bottom : top;
+      // The binding turns in under the arm instead of poking through the fold.
+      const tuck=smooth(y,434,456);
+      return [...at(a,y,.57-1.62*tuck),(1-.22*smooth(y,414,453))*(1-.87*tuck)];
     });
-    line(parent,'Armhole piping',mats.cloth,edge,2.17,0x605f9f,{rows:68,cols:7});
+    line(parent,'Armhole piping',mats.cloth,edge,1.93,(a,t,x,y) =>
+      mix(0x494986,0xc2dcff,.16+.32*max(0,cos(a))**4+.1*smooth(y,402,441)),{rows:78,cols:8});
   }
   lathe(parent,'Swim top band',mats.cloth,88,10,(a,t) => {
     const y=hem(a)-18+18.7*t;
@@ -162,8 +178,8 @@ function shortsFabric() {
     fill(side,'M334 0C385 133 423 316 343 512H512V0Z');
     fill('#d8edff','M322 0C373 133 411 316 331 512H346C426 316 388 133 337 0Z');
     fill('#fafaff','M347 0C412 208 410 366 363 512H381C427 360 419 203 347 0Z');
-    fill('#767bc4','M512 44Q505 356 420 512H512Z');
-    fill('#a6e4fc','M498 150Q483 351 441 447Q494 363 498 150Z');
+    fill('#767bc4','M512 71C497 225 486 351 412 512H512Z');
+    fill('#a6e4fc','M489 145C480 259 462 338 427 421C474 346 489 254 489 145Z');
     ctx.restore();
   }
   for (const [y,c] of [[481,'#373667'],[486,'#eeefff'],[493,'#9594e1'],[505,'#464881']]) {
@@ -199,7 +215,10 @@ function swimShorts(layer, rig, mats) {
         const y=lerp(635,857,t)+(waist(a)-633)*(1-smooth(t,0,.21))+(end-857)*smooth(t,.83,1);
         const shade=.99-.14*bell(t,.124,.04)-.1*bell(t,.93,.026);
         const point=shortPoint(s,u,y,front,.7*bell(t,.97,.04));
-        return [...point,rgb(0xffffff).multiplyScalar(shade),front ? u/2 : 1-u/2,t];
+        // The angle traversed by each panel doubles as the hip section
+        // splits into two legs. Keep the stripes close to the outer seam.
+        const uv=u-(1-u)*.4*smooth(u,.24,.77)*smooth(y,715,818);
+        return [...point,rgb(0xffffff).multiplyScalar(shade),front ? uv/2 : 1-uv/2,t];
       };
       grid(leg,'Swim panel',fabric,32,39,sample,{flip:front ? s<0 : s>0,ink:.4,line:navy});
     }

@@ -196,6 +196,15 @@ nav { display: flex }
   overscroll-behavior: contain;
 }
 h2 { font-size: 13px; color: var(--sub); font-weight: 500; margin: 0 0 8px; letter-spacing: .15em }
+.view-heading { display: flex; align-items: center; justify-content: space-between; margin: -10px -7px 2px 0 }
+.view-heading h2 { margin: 0 }
+#copyView { min-height: 36px; padding: 0 8px; color: var(--lit); font-size: 13px }
+#copyView svg { width: 16px; height: 16px }
+#viewLink {
+  width: 100%; box-sizing: border-box; font-size: 16px; margin: 0 0 10px; padding: 9px;
+  background: #16142f; border: 1px solid var(--edge); border-radius: 10px;
+  color: white; -webkit-user-select: text; user-select: text;
+}
 .choices, .links { display: flex; gap: 6px }
 .choices { margin-bottom: 17px }
 .choices button, #save, .links a { font-size: 13px; height: 40px; background: #ffffff0d; border-radius: 13px; flex: 1 }

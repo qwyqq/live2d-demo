@@ -1,4 +1,4 @@
-import {abs, bell, canvas, clamp, cos, joint, lathe, lerp, line, max, min, mix,
+import {abs, bell, canvas, clamp, cos, group, lathe, lerp, line, max, min, mix,
   paint, PI, sin, smooth, spline, sweep, tau, texture} from './geometry.js';
 
 const deg = PI / 180;
@@ -7,12 +7,12 @@ const ink = 0x1f1a35;
 // subtle variations of brightness. No canvas pixel readback or dye pass
 // is needed, and every texture coordinate is inside its own tile.
 const colours = {
-  crown:[[0,0x464565],[.23,0x535278],[.43,0x504d73],[.63,0x373654],[1,0x454163]],
-  side:[[0,0x434264],[.21,0x575278],[.4,0x433f61],[.7,0x494869],[1,0x82769d]],
-  tail:[[0,0x494875],[.13,0x686697],[.33,0x514f82],[.56,0x6565a1],
-    [.73,0x8786be],[.9,0xa996c9],[1,0xbdb1e2]],
-  inner:[[0,0x494875],[.28,0x5e619c],[.52,0x777fc2],[.7,0x98b8ee],
-    [.85,0xb1bbf9],[1,0xc5cafe]]
+  crown:[[0,0x444465],[.23,0x515074],[.43,0x504d72],[.62,0x363451],[.79,0x4b405f],[1,0x765b70]],
+  side:[[0,0x434264],[.21,0x575278],[.4,0x433f61],[.59,0x5a485e],[.74,0x494869],[1,0x797895]],
+  tail:[[0,0x46446a],[.13,0x5e5b88],[.33,0x48476d],[.56,0x595987],
+    [.73,0x7777ac],[.9,0xa290c9],[1,0xbdb1e2]],
+  inner:[[0,0x494875],[.28,0x5e619c],[.52,0x777fc2],[.7,0x8aa6ec],
+    [.85,0xa4b2f4],[1,0xc5cafe]]
 };
 function pigment(type,t,light=1) {
   const keys=colours[type];
@@ -21,8 +21,7 @@ function pigment(type,t,light=1) {
   const [l,a]=keys[j-1], [r,b]=keys[j];
   const c=mix(a,b,clamp((t-l)/(r-l),0,1));
   // Allow headroom for bright tips without exceeding glTF COLOR_0.
-  c.multiplyScalar(1.86*light);
-  return c.setRGB(min(c.r,1),min(c.g,1),min(c.b,1));
+  return c.multiplyScalar(min(1.86*light,1/max(c.r,c.g,c.b)));
 }
 
 function hairMap(type) {
@@ -48,7 +47,7 @@ function hairMap(type) {
     ctx.restore();
   };
   if (tail) {
-    shine(117,1.09);
+    shine(112,1.19);
     shine(568,.81);
     shape('#ffffff60','M112 320Q135 514 113 736L152 699Q169 531 112 320Z');
     shape('#ffffff89','M54 277Q94 459 72 660L82 640Q106 419 54 277Z');
@@ -57,7 +56,7 @@ function hairMap(type) {
     shine(157,.87);
     shine(499,.41);
   } else {
-    shine(286,1.13);
+    shine(292,1.27);
   }
   for (let i=1;i<23;i++) {
     const x=4+i*10.7, y=(i*113)%408;
@@ -177,15 +176,21 @@ function bangs(parent, mat) {
       const [b, angle, width, lift, thickness] = at(t);
       const [x, y, z] = scalp((angle + sin(a) * max(0, width)) * deg,
         b * deg, lift + max(.01, thickness) * cos(a) - 1.4 * (1 - smooth(t, .07, .39)));
-      const tint = 1.04 - .25 * smooth(t, .76, 1) - .26 * abs(sin(a)) ** 4 + .025 * cos(k);
-      const v=clamp(hairT(x,y,z) + .014*sin(k*11.2),0,1);
+      const tint = 1.02 - .07 * smooth(t, .76, 1) - .27 * abs(sin(a)) ** 4 + .025 * cos(k);
+      const v=clamp(hairT(x,y,z) + .02*sin(k*11.2),0,1);
       return [x,y,z,pigment('crown',v,tint),.5+.5*sin(a),v];
     }, {ink: wispy ? .24 : .54, line: ink});
   });
 }
 
 function lock(parent, name, material, s, path, gain = 1, opts = {}) {
-  const points = path.map(([x, y, z, w, d, twist = 0]) => [s * x, y, z, w, d, s * twist]);
+  const points = path.map(([x,y,z,w,d,twist=0]) => {
+    // Keep the elastic fixed. The two bundles part into slightly
+    // different arcs as they reach the shoulder and turn in at the tip.
+    const spread = material.userData.tail ? smooth(y,286,502) : 0;
+    return [s*x + 4.4*spread*sin(y*.023), y+s*3.1*spread,
+      z+s*5.6*spread, w, d, s*twist+.17*spread];
+  });
   const colour = (a, t) => {
     const shade = gain * (.96 + .085 * cos(3 * a + t * 3) - .16 * sin(a) ** 8);
     return pigment(material.userData.tail ? (opts.cool ? 'inner' : 'tail') : 'side',t,shade);
@@ -238,8 +243,7 @@ function clips(parent, mat, s) {
 }
 
 function pony(parent, mats, s) {
-  const tail = joint(parent, 'Tail ' + (s < 0 ? 'L' : 'R'), s * 83, 211, -36);
-  const {art} = tail;
+  const art = group(parent, 'Tail ' + (s < 0 ? 'R' : 'L'));
   // The three-dimensional arc lets the hair clear the shoulders and shirt
   // as the head rotates, with a cooler layer visible along the inner edge.
   lock(art, 'High ponytail', mats.tail, s, [
@@ -259,9 +263,9 @@ function pony(parent, mats, s) {
     [128,482,-52,4.4,4],[118,499,-40,.04,.04]
   ], 1, {cool: true, ink: .55});
   lock(art, 'Ribbon highlight', mats.tail, s, [
-    [94,238,-28,1,1],[99,290,-29,4,3],[106,349,-42,6.3,5],
-    [121,404,-56,8.9,6],[131,436,-55,7,5],[136,469,-51,4.3,3],
-    [134,505,-42,.09,.05]
+    [94,238,-28,1,1],[99,290,-29,4,3],[107,349,-44,6.3,5],
+    [121,404,-56,8.9,6],[131,436,-55,7,5],[137,469,-51,4.3,3],
+    [130,494,-39,2.2,1.4],[119,514,-31,.09,.05]
   ], 1.22, {cool: true, cols: 10, ink: .32});
   lock(art, 'Face strand', mats.tail, s, [
     [89,206,-27,1,1],[105,231,-22,7,4],[112,287,-26,8,4],[119,339,-34,6,4],
@@ -275,13 +279,23 @@ function pony(parent, mats, s) {
     [94,252,-41,.5,.5],[88,318,-48,2.3,2.4],[90,364,-56,2.1,2.1],
     [99,399,-62,1.5,1.5],[113,423,-63,.08,.08]
   ], 1.23, {cols: 8, ink: .36});
+  // Two tapering, loosely swept fibres leave the outer silhouette at
+  // different heights. They share their bundle's skin weights.
+  lock(art, 'Loose curl', mats.tail, s, [
+    [132,371,-74,.2,.15],[151,400,-67,2.5,2.2],[166,430,-58,2.9,2.3],
+    [174,467,-44,2.1,1.5],[169,496,-37,1.4,1],[155,514,-30,.07,.04]
+  ],1.1,{cols:8,rows:18,ink:.34});
+  lock(art, 'Taper',mats.tail,s,[
+    [94,273,-37,.2,.16],[95,320,-47,2,1.3],[107,374,-65,2.4,1.4],
+    [116,402,-77,1.5,.9],[121,439,-80,.08,.06]
+  ],1.03,{cols:8,rows:16,ink:.28});
   // Thin velvet bands sit around the root, with a silver thread inlay.
   const band = (x, k) => [x * s, 207 - (x - 80) * .14, -37 - (x - 80) * .2, k, k + 1.8];
   sweep(art, 'Hair tie', mats.metal, [band(71, 10), band(74, 16.8), band(79, 18.25),
     band(84, 18.1), band(86, 13)], 0x37304f, {cols: 22, rows: 10, ink: .46});
   sweep(art, 'Silver thread', mats.metal, [band(79, 17.9),band(80.1, 18.9),band(81, 17.9)],
     0xb6a5ce, {rows: 5, cols: 22});
-  return tail.pivot;
+  return art;
 }
 
 export function buildHair(parent, mats) {

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {abs, batch, clamp, group, max, PI, sin, smooth} from './geometry.js';
 import {landmarks, step} from './form.js';
+import {makeTresses} from './hair-motion.js';
 
 const vector = ([x,y,z]) => new T.Vector3(x, -y, z);
 const identity = new T.Matrix4();
@@ -112,9 +113,10 @@ export function makeRig(root) {
       knee.quaternion.copy(upperRotation).invert().multiply(lowerRotation);
       ankle.quaternion.copy(lowerRotation).invert();
     }
-    return {s,label,handArt,footArt,arm,plant,armWeights,legWeights,clavicle,shoulder};
+    return {s,label,handArt,footArt,arm,plant,armWeights,legWeights,clavicle,shoulder,elbow};
   });
 
+  const tresses=makeTresses({bone,rest,chest,neck,head,limbs});
   root.updateMatrixWorld(true);
   const skeleton = new T.Skeleton(bones);
   const ids = new Map(bones.map((b,i)=>[b,i]));
@@ -156,7 +158,7 @@ export function makeRig(root) {
     }
   }
 
-  function pose({wave, wavePhase, breathe, tilt, yaw, nod, sway, wind}) {
+  function pose({wave, wavePhase, breathe, tilt, yaw, nod, sway, wind, lag, dt}) {
     hips.position.copy(rest.get(hips));
     hips.position.x += 3.7 + 2.75 * sway;
     hips.position.y -= .55 + .7 * abs(sway);
@@ -171,6 +173,7 @@ export function makeRig(root) {
       limb.plant();
       limb.arm({wave,wavePhase,breathe,sway});
     }
+    tresses.pose({wind,lag,sway,dt});
   }
-  return {bones, skeleton, limbs, headArt, bind, torsoWeights, skirtWeights, pose};
+  return {bones, skeleton, limbs, tresses:tresses.chains, headArt, bind, torsoWeights, skirtWeights, pose};
 }

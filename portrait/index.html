@@ -6,26 +6,28 @@
   <meta name="theme-color" content="#1c1a39">
   <title>星野 澪 · 3D 角色展示</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect fill='%23262547' width='48' height='48' rx='12'/%3E%3Cpath fill='%23edd3ff' d='M24 4Q25 23 44 24Q25 25 24 44Q23 25 4 24Q23 23 24 4'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./stage.css?v=body5">
+  <link rel="stylesheet" href="./stage.css?v=motion7">
   <script type="importmap">
   {"imports":{
     "three":"../studio3d/vendor/three.module.min.js",
-    "./geometry.js":"./geometry.js?v=weave6",
-    "./arms.js":"./arms.js?v=body5",
-    "./uniform.js":"./uniform.js?v=body5",
-    "./hair.js":"./hair.js?v=weave6",
-    "./skirt.js":"./skirt.js?v=body5",
-    "./form.js":"./form.js?v=body5",
-    "./body.js":"./body.js?v=body5",
-    "./swim.js":"./swim.js?v=weave6",
-    "./shoes.js":"./shoes.js?v=body5",
-    "./rig.js":"./rig.js?v=body5",
-    "./wardrobe.js":"./wardrobe.js?v=body5",
-    "./export.js":"./export.js?v=body5"
+    "./geometry.js":"./geometry.js?v=motion7",
+    "./arms.js":"./arms.js?v=motion7",
+    "./uniform.js":"./uniform.js?v=motion7",
+    "./hair.js":"./hair.js?v=motion7",
+    "./hair-motion.js":"./hair-motion.js?v=motion7",
+    "./motion.js":"./motion.js?v=motion7",
+    "./skirt.js":"./skirt.js?v=motion7",
+    "./form.js":"./form.js?v=motion7",
+    "./body.js":"./body.js?v=motion7",
+    "./swim.js":"./swim.js?v=motion7",
+    "./shoes.js":"./shoes.js?v=motion7",
+    "./rig.js":"./rig.js?v=motion7",
+    "./wardrobe.js":"./wardrobe.js?v=motion7",
+    "./export.js":"./export.js?v=motion7"
   }}
   </script>
   <link rel="modulepreload" href="../studio3d/vendor/three.module.min.js">
-  <link rel="modulepreload" href="./mesh.js?v=body5">
+  <link rel="modulepreload" href="./mesh.js?v=motion7">
 </head>
 <body data-sky="night">
   <div class="sky" aria-hidden="true">
@@ -119,7 +121,14 @@
           <span>更多</span>
         </button>
         <section id="options" hidden>
-          <h2>视角</h2>
+          <div class="view-heading">
+            <h2>视角</h2>
+            <button id="copyView" title="复制当前视角、服装和背景的链接">
+              <svg viewBox="0 0 24 24"><path d="M10 13a4.5 4.5 0 0 0 6.8.8l3.3-3.3a4.6 4.6 0 1 0-6.5-6.5l-2 2M14 11a4.5 4.5 0 0 0-6.8-.8l-3.3 3.3A4.6 4.6 0 1 0 10.4 20l2-2"/></svg>
+              复制视角
+            </button>
+          </div>
+          <input id="viewLink" aria-label="视角链接" readonly hidden>
           <div class="choices" id="angles">
             <button data-angle="0">正面</button>
             <button data-angle="-90">左侧</button>
@@ -149,7 +158,7 @@
   <div id="error" role="status">正在加载星野澪…</div>
   <noscript>请启用 JavaScript 查看三维角色。</noscript>
   <script type="module">
-    import('./main.js?v=body5').catch(error => {
+    import('./main.js?v=motion7').catch(error => {
       console.error(error);
       document.querySelector('#error').innerHTML =
         '3D 模型加载失败，请刷新页面或检查 WebGL 2 支持。<a href="../live2d.html?lang=zh">打开 2.5D 版 →</a>';

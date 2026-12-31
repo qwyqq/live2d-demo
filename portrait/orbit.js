@@ -11,6 +11,8 @@ const regions = {
 const shortest = (from, to) => from + Math.atan2(sin(to - from), cos(to - from));
 const rad = PI / 180;
 const fields = ['x', 'y', 'z', 'span', 'yaw', 'pitch'];
+const decimal = value => /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) ? Number(value) : NaN;
+const tenth = value => Math.round(value * 10) / 10;
 
 export class Orbit {
   constructor() {
@@ -55,6 +57,42 @@ export class Orbit {
     Object.assign(this.goal, {x:0, y, z:0, span});
   }
 
+  // Restore once, after the first fit gives us this screen's zoom limits.
+  // Named framing stays responsive. A hand-adjusted crop uses model units.
+  restore(params) {
+    let restored = false;
+    for (const key of ['yaw','pitch']) {
+      const value = decimal(params.get(key));
+      if (!Number.isFinite(value)) continue;
+      this.goal[key] = value % 360 * rad;
+      restored = true;
+    }
+    const crop = params.get('camera')?.split(',').map(decimal);
+    if (crop?.length === 4 && crop.every(Number.isFinite) && crop[3] > 0) {
+      this.crop(...crop);
+      restored = true;
+    }
+    if (restored) Object.assign(this.view, this.goal);
+    return restored;
+  }
+
+  share(params) {
+    const {yaw,pitch,x,y,z,span} = this.view;
+    params.set('yaw', tenth((yaw / rad % 360 + 360) % 360) % 360);
+    params.set('pitch', tenth(Math.atan2(sin(pitch), cos(pitch)) / rad));
+    if (!this.preset) params.set('camera', [x,y,z,span].map(tenth).join(','));
+    else if (Object.hasOwn(regions, this.preset)) params.set('focus', this.preset);
+    else if (this.preset === 'full') params.set('full', '1');
+  }
+
+  crop(x, y, z, span) {
+    this.preset = null;
+    this.goal.span = clamp(span, this.minimum, 1.45 * this.full);
+    this.goal.x = clamp(x, -195, 195);
+    this.goal.y = clamp(y, 145, 1310);
+    this.goal.z = clamp(z, -111, 111);
+  }
+
   level() {
     this.goal.pitch = shortest(this.view.pitch, 0);
     this.goal.x = this.goal.z = 0;
@@ -74,11 +112,7 @@ export class Orbit {
     const span = clamp(g.span / scale, this.minimum, 1.45 * this.full);
     const dx = ((x - this.width / 2) * g.span - (nextX - this.width / 2) * span) / this.height;
     const dy = ((y - this.height / 2) * g.span - (nextY - this.height / 2) * span) / this.height;
-    this.preset = null;
-    g.span = span;
-    g.x = clamp(g.x + dx, -195, 195);
-    g.y = clamp(g.y + dy * cos(g.pitch), 145, 1310);
-    g.z = clamp(g.z + dy * sin(g.pitch), -111, 111);
+    this.crop(g.x + dx, g.y + dy * cos(g.pitch), g.z + dy * sin(g.pitch), span);
   }
 
   drag(dx, dy, elapsed, inertia) {

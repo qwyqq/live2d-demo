@@ -1,8 +1,8 @@
 import * as T from 'three';
-import {build} from './mesh.js?v=body5';
+import {build} from './mesh.js?v=motion7';
 import {clamp, lerp, max, min, sin, cos, PI, tau} from './geometry.js';
 import {motion} from './motion.js';
-import {Orbit} from './orbit.js?v=body5';
+import {Orbit} from './orbit.js?v=motion7';
 
 const $ = id => document.getElementById(id);
 const scene = new T.Scene();
@@ -69,6 +69,7 @@ function spinning(enabled) {
 function menu(open) {
   $('more').setAttribute('aria-expanded', String(open));
   $('options').hidden = !open;
+  if (!open) $('viewLink').hidden = true;
 }
 
 function reset() {
@@ -131,7 +132,13 @@ function resize() {
   const bottom = height - document.querySelector('footer').getBoundingClientRect().top;
   const topSpace = landscape ? height * .06 : width < 820 ? top + 16 : height * .071;
   const bottomSpace = landscape ? height * .061 : bottom + 19;
+  const first = !orbit.width;
   orbit.fit(width, height, topSpace, bottomSpace);
+  if (first && orbit.restore(query)) {
+    showReadingUntil = state.time + 2.5;
+    $('hint').classList.add('away');
+    activity(2.6);
+  }
   nativeRatio = min(devicePixelRatio, 2.35, Math.sqrt(2450000 / (width * height)));
   renderRatio = nativeRatio;
   slowFrames = fastFrames = 0;
@@ -312,12 +319,43 @@ $('angles').onclick = e => {
   angle(Number(button.dataset.angle));
   menu(false);
 };
+function theme(name) {
+  const button = [...$('themes').children].find(b => b.dataset.theme === name);
+  if (!button) return;
+  document.body.dataset.sky = name;
+  for (const choice of $('themes').children) choice.setAttribute('aria-pressed', String(choice === button));
+}
 $('themes').onclick = e => {
   const button = e.target.closest('[data-theme]');
   if (!button) return;
-  document.body.dataset.sky = button.dataset.theme;
-  for (const choice of $('themes').children) choice.setAttribute('aria-pressed', String(choice === button));
+  theme(button.dataset.theme);
   menu(false);
+};
+$('copyView').onclick = async () => {
+  // Only include viewer settings. An animated link would immediately move
+  // away from the angle that the user wanted to share.
+  const link = new URL(location.pathname, location.origin);
+  const params = link.searchParams;
+  if (/^[a-f\d]{7,40}$/i.test(query.get('v'))) params.set('v',query.get('v'));
+  params.set('outfit',model.closet.current.id);
+  if (document.body.dataset.sky !== 'night') params.set('theme',document.body.dataset.sky);
+  if (state.full) params.set('full','1');
+  orbit.share(params);
+  try {
+    await navigator.clipboard.writeText(link.href);
+    menu(false);
+    feedback('已复制视角链接');
+  } catch {
+    // Embedded browsers may block clipboard writes. Keep a selectable URL.
+    if ($('options').hidden) return;
+    const input = $('viewLink');
+    input.value = link.href;
+    input.hidden = false;
+    input.focus();
+    input.select();
+    input.setSelectionRange(0,input.value.length);
+    feedback('请手动复制选中的链接');
+  }
 };
 document.addEventListener('click', () => $('hint').classList.add('away'));
 document.addEventListener('pointerdown', e => {
@@ -330,7 +368,7 @@ document.addEventListener('keydown', e => {
     $('more').focus();
     return;
   }
-  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.target === $('viewLink')) return;
   if (e.key.startsWith('Arrow') && e.target === canvas) {
     cancelOrbit();
     const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
@@ -484,6 +522,7 @@ window.visualViewport?.addEventListener('resize', scheduleResize);
 // Stable links for checking a specific silhouette, including on phones.
 const views = new Map([['left', -PI / 2], ['right', PI / 2], ['back', PI], ['front', 0]]);
 if (views.has(query.get('view'))) orbit.goal.yaw = views.get(query.get('view'));
+if (query.has('theme')) theme(query.get('theme'));
 if (query.get('full') === '1') frameFull(true);
 if ([...$('regions').children].some(b => b.dataset.focus === query.get('focus'))) {
   focusRegion(query.get('focus'));

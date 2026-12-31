@@ -54,6 +54,8 @@ export function paint(name, map = null, kind = 'fabric') {
         ${hair && map ? `// The hair maps encode scalar strand light. If a mobile
           // driver supplies an empty texture, fall back to the vertex dye.
           float fibre = diffuseColor.g;
+          // An empty mask leaves the hair colour intact.
+          float glint = smoothstep(.70,.95,fibre);
           diffuseColor.rgb = vec3(fibre < .085 ? .53 : clamp(fibre,.24,1.));
         ` : ''}
         #include <color_fragment>
@@ -76,6 +78,10 @@ export function paint(name, map = null, kind = 'fabric') {
         float edge = (.44 + .56 * smoothstep(-.25,.75,dot(n,vec3(.72,.56,-.4)))) * rim;
         diffuseColor.rgb *= mix(${skin ? 'vec3(.98,.72,.72)' : 'vec3(.60,.60,.74)'}, vec3(1.05,1.02,1.04), shade);
         diffuseColor.rgb += edge * ${hair ? 'vec3(.22,.26,.50)' : skin ? 'vec3(.10,.12,.20)' : 'vec3(.08,.095,.17)'};
+        ${hair && map ? `
+          float sky = smoothstep(-.5,.92,dot(n,vec3(-.20,.62,.76)));
+          diffuseColor.rgb += glint * (.42+.58*sky) * vec3(.103,.079,.14);
+        ` : ''}
         ${metal ? 'diffuseColor.rgb += vec3(.66,.65,.83) * pow(max(0.,dot(n,vec3(-.31,.43,.847))),16.);' : ''}
       `);
   };
@@ -139,15 +145,30 @@ function outline(parent, mesh, size, colour) {
   const {position, normal} = source.attributes;
   const xyz = position.array.slice(), colors = new Float32Array(xyz.length);
   const c = rgb(colour ?? 0x231b35);
-  for (let i = 0; i < xyz.length; i++) {
-    const width = typeof size === 'function' ? size(-position.getY(Math.floor(i/3))) : size;
-    xyz[i] += width * normal.array[i];
-    colors[i] = i % 3 === 0 ? c.r : i % 3 === 1 ? c.g : c.b;
+  const taper=typeof size==='function';
+  const visible=taper ? new Uint8Array(position.count) : null;
+  for (let i=0;i<position.count;i++) {
+    const width=taper ? size(-position.getY(i)) : size;
+    if(visible) visible[i]=width>0;
+    const k=3*i;
+    xyz[k]+=width*normal.array[k];
+    xyz[k+1]+=width*normal.array[k+1];
+    xyz[k+2]+=width*normal.array[k+2];
+    c.toArray(colors,k);
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.BufferAttribute(xyz, 3));
   g.setAttribute('color', new T.BufferAttribute(colors, 3));
-  g.setIndex(new T.BufferAttribute(source.index.array.slice().reverse(), 1));
+  if(visible) {
+    // Fully faded lines must not leave a reversed face exactly on the
+    // skin. Such triangles sparkle at grazing angles on a phone.
+    const tri=source.index.array, indices=[];
+    for(let i=0;i<tri.length;i+=3) {
+      const a=tri[i], b=tri[i+1], c=tri[i+2];
+      if(visible[a]||visible[b]||visible[c]) indices.push(c,b,a);
+    }
+    g.setIndex(indices);
+  } else g.setIndex(new T.BufferAttribute(source.index.array.slice().reverse(),1));
   g.computeVertexNormals();
   if (!inks.has(parent)) inks.set(parent, paint('Ink', null, 'ink'));
   const stroke = new T.Mesh(g, inks.get(parent));

@@ -8,11 +8,14 @@
 
 点「360°」自动环绕，点「暂停」停在当前角度。左右或上下拖动画面都能完整转一圈。点「全身」或「半身」切换取景，点「复位」恢复初始姿势。「更多」里可以切换正面、左右侧面、背面和三种背景，还能直接查看头部、上衣、下装和鞋履。
 
+在「更多」里点「复制视角」，可以分享当前的服装、背景、角度及取景。打开链接时画面停在该角度，方便对照细节，例如[左后 234°、俯仰 5°](https://qwyqq.github.io/live2d-demo/?outfit=swim&yaw=234&pitch=5)。若浏览器限制剪贴板，菜单会显示可手动复制的链接。
+
 - 手机双指捏合缩放，双指同向拖动平移。电脑滚轮缩放，右键或按住 Shift 拖动平移。双击某处放大，再双击回到原来的取景。
 - 键盘聚焦画面后，方向键每次旋转 15°，Shift 加方向键平移，加减键缩放，空格切换环绕，Home 复位。
 - 「转头」「微笑」「口型」「挥手」可以组合使用。口型演示无声。鼠标移动或轻点画面时，人物会看向指针。
 - 「拍照」下载当前构图的透明 PNG。「更多」里的「导出当前姿势」下载当前服装和姿势的静态 GLB，单位为米，脚底位于地面。文件保留网格、贴图和节点层级，不包含骨骼动画或 VRM 扩展。网页的动态边缘光由着色器计算，在其他查看器中光照会有差异。
 - 链接参数 `outfit=swim|sailor`、`view=front|left|right|back`、`full=1` 和 `spin=1` 可以组合使用。指定 `focus=head|jacket|outfit|shoes` 会切到相应的细节视角。为兼容旧链接，单独使用 `focus=jacket` 时显示水手服。
+- `yaw` 和 `pitch` 分别指定水平旋转角度和俯仰角度，单位为度，`yaw` 优先于 `view`。用 `theme=night|dawn|paper` 指定背景。手动缩放、平移后的链接还会保存取景中心和范围，换设备后会按屏幕比例限制缩放。
 - 需要支持 WebGL 2 和 import maps 的浏览器。摄像头动捕和麦克风口型在独立的 2.5D 页面。
 
 `index.html` 将首页请求和参数转到 `portrait/`。模型按照原画的正面比例建模，复用原画的肤色、腮红和虹膜。发片、发夹、衣领、蝴蝶结、上衣、裙褶与四肢分别生成网格。侧面和背面的形状根据正面设计推定。
@@ -20,6 +23,8 @@
 ### 3D 换装
 
 `portrait/form.js` 定义体型截面与关节位置。`body.js` 生成两套服装共用的身体区域，`rig.js` 负责骨骼、蒙皮权重和腿部逆向运动学。`wardrobe.js` 在首次换装时生成网格，后续切换复用同一套骨骼和已生成的衣服。完全遮住的身体区域通过可见性切换，导出时也会排除隐藏网格。
+
+`hair-motion.js` 为每侧马尾建立六段骨骼，按头部姿势和上臂位置计算回摆和避让。旋转视角不会给发束施加额外的摆动力。开启系统的「减少动态效果」后，发束会直接跟随姿势。
 
 新增造型时，在 `wardrobe.js` 注册名称、生成函数和遮挡区域。用 `torsoPoint`、`armPath`、`legPoint` 取衣料表面的位置，为外套和配饰添加余量，再用 `rig.bind` 绑定对应区域。上衣、裤腰和蝴蝶结都随体型截面更新。
 
@@ -34,7 +39,7 @@ npm run test:portrait
 python3 -m http.server 3000
 ```
 
-`npm run build:portrait` 从 `live2d.html` 同步脸部图层到 `portrait/art.js`。更新 Three.js 时，另用 `npm run build:3d` 更新共享的 `studio3d/vendor/`。`npm run test:portrait` 使用 Chromium 测试手机和桌面布局、动作、视角、透明 PNG、换装和两套服装的 GLB 导出 和 WebGL 不可用时的入口。设置 `ART_URL` 可在部署后复测公开首页。
+`npm run build:portrait` 从 `live2d.html` 同步脸部图层到 `portrait/art.js`。更新 Three.js 时，另用 `npm run build:3d` 更新共享的 `studio3d/vendor/`。`npm run test:portrait` 使用 Chromium 测试手机和桌面布局、动作、低帧率发束、视角链接、透明 PNG、换装、两套服装的 GLB 导出和 WebGL 不可用时的入口。设置 `ART_URL` 可在部署后复测公开首页。
 
 ## 2.5D 动捕
 

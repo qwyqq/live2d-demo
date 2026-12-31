@@ -109,12 +109,85 @@ async function verifyOrbit(page) {
       point.project(camera);
       error = Math.max(error, Math.abs((1+point.x)*195 - 190), Math.abs((1-point.y)*422 - 470));
     }
-    return {turn,tilt,jump,error};
+    const saved = new URLSearchParams();
+    orbit.share(saved);
+    const other = new Orbit();
+    other.fit(390,844,92,99);
+    const restored = other.restore(saved);
+    const diff = Math.max(...['x','y','z','span'].map(k => Math.abs(orbit.view[k]-other.view[k])));
+    const named = other.restore(new URLSearchParams('yaw=-126&pitch=365'));
+    const label = other.reading();
+    const invalid = other.restore(new URLSearchParams('camera=NaN,0,0,-1&pitch=1e52&yaw='));
+    const safe = other.restore(new URLSearchParams('camera=300,0,-200,0.1'));
+    return {turn,tilt,jump,error,restored,diff,named,label,invalid,safe,crop:other.view};
   });
   assert.ok(Math.abs(result.turn - 360) < 1e-5 && Math.abs(result.tilt - 360) < 1e-5);
   assert.ok(result.jump < .018, 'Camera flipped at a pole');
   assert.ok(result.error < .01, 'Zoom moved the pinch centre');
-  console.log('PASS 360° yaw, pitch and pinch projection');
+  assert.ok(result.restored && result.diff < .051 && result.named && !result.invalid);
+  assert.equal(result.label,'左后 234° · 俯仰 5°');
+  assert.ok(result.safe && result.crop.x === 195 && result.crop.y === 145 &&
+    result.crop.z === -111 && result.crop.span > 200);
+  console.log('PASS 360° yaw, pitch, pinch projection and camera links');
+}
+
+async function verifyHair(page) {
+  const result = await page.evaluate(async () => {
+    const {makeRig} = await import('./rig.js');
+    const {motion} = await import('./motion.js');
+    const T = await import('three');
+    function simulate(fps) {
+      const root = new T.Group(), rig = makeRig(root);
+      const hair = rig.bones.filter(b => b.name.startsWith('Ponytail '));
+      const previous = hair.map(b => b.quaternion.clone());
+      const animate = motion({pose:rig.pose, expression(){}});
+      const path = [];
+      let jump = 0, flex = 0;
+      for (let i=0; i<=fps*6; i++) {
+        const time=i/fps;
+        animate({time,turn:0,wave:1.2,tap:3,focus:-.2,reduced:false,
+          lookX:Math.sin(time*2.6),lookY:Math.cos(time),yaw:time*.4},1/fps);
+        root.updateMatrixWorld(true);
+        hair.forEach((b,k) => {
+          if (i) jump = Math.max(jump,previous[k].angleTo(b.quaternion));
+          previous[k].copy(b.quaternion);
+          flex = Math.max(flex, 1-Math.abs(b.quaternion.w));
+          if (i % fps === 0) path.push(b.getWorldPosition(new T.Vector3()));
+        });
+      }
+      return {count:hair.length,jump,flex,path};
+    }
+    const reference = simulate(60), slow = simulate(12);
+    const deviation = Math.max(...slow.path.map((p,i) => p.distanceTo(reference.path[i])));
+    return {count:reference.count,jump:reference.jump,flex:reference.flex,deviation};
+  });
+  assert.equal(result.count,12);
+  assert.ok(result.flex > .001 && result.jump < .075, 'Hair should flex without snapping');
+  assert.ok(result.deviation < 3, 'Frame rate changed the ponytail trajectory');
+  console.log('PASS hair dynamics',result);
+}
+
+async function verifyShare(page) {
+  // Exercise both clipboard paths without touching the user's clipboard.
+  await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{configurable:true,
+    value:{writeText:async value => { window.copied = value; }}}));
+  await page.tap('#more');
+  await page.tap('#copyView');
+  const url = new URL(await page.evaluate(() => window.copied));
+  assert.equal(url.pathname,new URL(page.url()).pathname);
+  assert.equal(url.searchParams.get('focus'),'head');
+  assert.equal(url.searchParams.get('theme'),'paper');
+  assert.equal(url.searchParams.get('outfit'),'swim');
+  assert.equal(url.searchParams.get('yaw'),'0');
+  assert.equal(url.searchParams.has('spin'),false);
+  await page.evaluate(() => { navigator.clipboard.writeText=async()=>{throw Error('Disabled')}; });
+  await page.tap('#more');
+  await page.tap('#copyView');
+  assert.equal(await page.inputValue('#viewLink'),url.href);
+  assert.ok(await page.locator('#viewLink').evaluate(el => el.selectionEnd-el.selectionStart === el.value.length));
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { delete navigator.clipboard; });
+  console.log('PASS copying view and manual fallback');
 }
 
 async function alphaBox(path, includeColumn = () => true) {
@@ -146,6 +219,7 @@ async function alphaBox(path, includeColumn = () => true) {
     await page.waitForSelector('#error', {state:'hidden'});
     fs.mkdirSync('debug', {recursive:true});
     await verifyOrbit(page);
+    await verifyHair(page);
     await layout(page, false);
     await page.screenshot({path:'debug/mio-phone.png'});
     assert.equal(await page.getAttribute('body','data-outfit'), 'swim');
@@ -181,6 +255,7 @@ async function alphaBox(path, includeColumn = () => true) {
     await download(page, '#photo', 'debug/mio-detail.png');
     const detail = await alphaBox('debug/mio-detail.png');
     assert.ok(detail.width >= 380 && detail.top > 160 && detail.top < 265, 'Head detail should fill the view');
+    await verifyShare(page);
     await page.tap('#reset');
 
     for (const [width,height] of [[320,568],[844,390],[410,806],[1280,800],[390,844]]) {
